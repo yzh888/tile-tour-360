@@ -1,7 +1,7 @@
 // TileTour 3D: the show rooms are modelled in three.js, so tiles sit exactly on the floor and walls.
 import { SHOP, TILES, FINISH, LAYOUT } from "./catalog.js";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js";
-import { swatch, cropToTile } from "./tilesheet.js";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=3";
+import { swatch, cropToTile } from "./tilesheet.js?v=3";
 import { Viewer } from "./three3d/viewer.js";
 import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js";
 

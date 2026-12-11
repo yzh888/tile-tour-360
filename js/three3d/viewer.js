@@ -9,7 +9,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { buildRoom } from "./room.js";
 import { M } from "./fixtures.js";
-import { buildSheet } from "../tilesheet.js";
+import { buildSheet } from "../tilesheet.js?v=3";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
