@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { M } from "./fixtures.js?v=15";
+import { M } from "./fixtures.js?v=16";
 
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
 

@@ -2,8 +2,8 @@
 // windows, doors, skirting, and the furniture placed against its walls. Units: metres.
 // Room space: x 0..w (east), z 0..d (south), y up. Walls N (z = 0), E (x = w), S (z = d), W (x = 0).
 import * as THREE from "three";
-import { M } from "./fixtures.js?v=15";
-import * as FX from "./fixtures.js?v=15";
+import { M } from "./fixtures.js?v=16";
+import * as FX from "./fixtures.js?v=16";
 
 const T = 0.2; // wall thickness
 

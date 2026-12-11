@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=15";
-import { HDRender } from "./hdrender.js?v=15";
-import { M } from "./fixtures.js?v=15";
-import { buildSheet } from "../tilesheet.js?v=15";
+import { buildRoom } from "./room.js?v=16";
+import { HDRender } from "./hdrender.js?v=16";
+import { M } from "./fixtures.js?v=16";
+import { buildSheet } from "../tilesheet.js?v=16";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -25,7 +25,7 @@ export const FINISH_PBR = {
 };
 
 // MODEL_FIX: Poly Haven models are real size; these turn them so their front faces +z
-export const MODEL_FIX = { modern_ceiling_lamp_01: { hang: true } };
+export const MODEL_FIX = { modern_ceiling_lamp_01: { hang: true }, pachira_aquatica_01: { center: true } };
 
 export class Viewer {
   constructor(canvas) {
@@ -249,10 +249,20 @@ export class Viewer {
   }
 
   // ---------------------------------------------------------------- models
-  getModel(id) {
-    if (!this.models.has(id)) {
-      this.models.set(id, this.gltf.loadAsync(`models3d/${id}/${id}.gltf`).then((g) => {
-        const s = g.scene;
+  // id may name parts: "pachira_aquatica_01#_b" keeps only the top-level nodes whose names end in "_b"
+  // (some Poly Haven files hold several variants side by side)
+  getModel(key) {
+    if (!this.models.has(key)) {
+      const [id, pick] = key.split("#");
+      this.raw ||= new Map();
+      if (!this.raw.has(id)) this.raw.set(id, this.gltf.loadAsync(`models3d/${id}/${id}.gltf`));
+      this.models.set(key, this.raw.get(id).then((g) => {
+        let s = g.scene;
+        if (pick) {
+          const ends = pick.split(",");
+          s = s.clone(true);
+          for (const c of [...s.children]) if (!ends.some((e) => c.name.endsWith(e))) s.remove(c);
+        }
         const fix = MODEL_FIX[id] || {};
         if (fix.rot) s.rotation.y = fix.rot * DEG;
         const wrap = new THREE.Group();
@@ -267,7 +277,7 @@ export class Viewer {
         return wrap;
       }));
     }
-    return this.models.get(id);
+    return this.models.get(key);
   }
 
   // ---------------------------------------------------------------- room

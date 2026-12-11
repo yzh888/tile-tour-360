@@ -11,7 +11,7 @@ Six true-to-size rooms modelled in three.js: modern living room, master bedroom,
 - **Walk-through view** (drag to look, tap the floor to walk, scroll or pinch to zoom) and **top-down view** (orbit; the near walls hide).
 - Sun through the windows with soft shadows, ambient occlusion, a real planar reflection on polished floors (blurred by finish), mirror reflections, and bump and roughness maps from each tile's joints.
 - HD render (sparkle button): the current view is path traced in the browser with [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT) and three-mesh-bvh, lit by the park HDRI through the windows and denoised as it converges (`js/three3d/hdrender.js`). Moving the camera or changing a tile returns to the real-time view.
-- Furniture: CC0 glTF models from Poly Haven (`tools/get_models.py`); sofa, bed, kitchen and bathroom fittings, doors and windows are built in code in `js/three3d/fixtures.js`. Rooms are plain data in `js/three3d/rooms.js`.
+- Furniture: CC0 glTF models from Poly Haven (`tools/get_models.py`); sofa, bed, kitchen and bathroom fittings, doors and windows, and the soft furnishing (patterned wool rugs, cushions, a draped throw, coffee-table books, framed prints, layered curtains, a floor lamp, a bed bench, planters) are built in code in `js/three3d/fixtures.js`. Rooms are plain data in `js/three3d/rooms.js`.
 
 ## Photo / 360° mode (`photo.html`)
 
@@ -56,7 +56,7 @@ Then open http://localhost:8000 (3D) or http://localhost:8000/photo.html.
 - Marble and stone: CC0 photographed materials from [ambientCG](https://ambientcg.com) (Marble004/009/012/014/016/022/024, Onyx015, Travertine009), tone-matched by `tools/stone_materials.py`. Terrazzo, wood and glazes are procedural.
 - Panoramas are served in 8K on desktop (4K first, 8K swapped in); masks are refined to 4K with a guided filter, plus hand-marked exclusions in `tools/mask_fix.json` (glass showers, doorways, mirrors).
 
-- 3D furniture: CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, and small props). Window view: *Charlottenbrunn Park*, Poly Haven, CC0.
+- 3D furniture: CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, Pachira Aquatica 01, Book Encyclopedia Set 01, Tea Set 01, and small props). Window view: *Charlottenbrunn Park*, Poly Haven, CC0.
 
 Tile names, sizes and the phone number in the demo are examples, not real products.
 
