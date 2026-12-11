@@ -199,7 +199,20 @@ const SURF = {
 const sheetCache = new Map();
 function sheetTexture(tile) {
   if (!sheetCache.has(tile.id)) {
-    sheetCache.set(tile.id, buildSheet(tile).then(({ canvas: cv, size }) => ({ tex: imageTexture(cv, { mips: true, repeat: true }), size })));
+    const p = buildSheet(tile, 7, { maxPx: useHD ? 4096 : 2048 })
+      .then(({ canvas: cv, size }) => ({ tex: imageTexture(cv, { mips: true, repeat: true }), size }));
+    sheetCache.set(tile.id, p);
+    p.catch(() => sheetCache.delete(tile.id)); // try again next time
+    // big sheets take ~90 MB of GPU memory each: keep only the few most recent
+    if (sheetCache.size > 6) {
+      const inUse = new Set(["uF0", "uF1", "uW0", "uW1"].map((k) => U[k].value));
+      for (const [id, q] of sheetCache) {
+        if (sheetCache.size <= 6) break;
+        if (id === tile.id) continue;
+        q.then(({ tex }) => { if (!inUse.has(tex)) { tex.dispose(); sheetCache.delete(id); } });
+        break;
+      }
+    }
   }
   return sheetCache.get(tile.id);
 }
@@ -279,7 +292,19 @@ async function loadDemoRoom(id) {
   });
   setViewUV(def.view.u, def.view.v, 75);
   history.replaceState(null, "", `${location.search}#${def.id}`);
+  // then the 8K panorama, swapped in when it arrives
+  if (useHD) {
+    loadImage(def.pano.replace(/\.jpg$/, ".8k.jpg")).then((hd) => {
+      if (room?.def !== def) return;
+      const old = room.img;
+      room.img = U.uImg.value = imageTexture(hd);
+      old.dispose();
+    }).catch(() => {});
+  }
 }
+// 8K needs a GPU that takes 8192 px textures; on phones only the big ones (iPhones report 16384)
+const maxTex = renderer.capabilities.maxTextureSize;
+const useHD = maxTex >= 8192 && (!/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || maxTex >= 16384);
 
 function setRoom(r) {
   const old = room;

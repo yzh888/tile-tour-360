@@ -40,7 +40,8 @@ Then open http://localhost:8000.
 - Panoramas: CC0 from [Poly Haven](https://polyhaven.com) (Lebombo, Relax Inn Seaview Suite, Modern Bathroom, Cayley Interior, Brown Photostudio 04, Kiara Interior, Hotel Room, En Suite, Entrance Hall, Photo Studio London Hall, Small Empty House).
 - Checker floor texture: *Floor Tiles 06* by Rob Tuytel, CC0, Poly Haven.
 - Segmentation: SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights from Xenova on Hugging Face. Check the model license before commercial use.
-- Marble, stone and glaze materials are generated procedurally.
+- Marble and stone: CC0 photographed materials from [ambientCG](https://ambientcg.com) (Marble004/009/012/014/016/022/024, Onyx015, Travertine009), tone-matched by `tools/stone_materials.py`. Terrazzo, wood and glazes are procedural.
+- Panoramas are served in 8K on desktop (4K first, 8K swapped in); masks are refined to 4K with a guided filter, plus hand-marked exclusions in `tools/mask_fix.json` (glass showers, doorways, mirrors).
 
 Tile names, sizes and the phone number in the demo are examples, not real products.
 

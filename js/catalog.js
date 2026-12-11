@@ -50,18 +50,24 @@ export const START = "cayley_interior";
 // size: [width, height] in mm, layout: grid | stagger | diagonal
 const t = (id, surface, zh, en, mat, size, finish, extra = {}) => ({
   id, surface, name: { zh, en }, mat: `materials/${mat}.jpg`, thumb: `materials/thumbs/${mat}.jpg`,
+  mat4k: extra.hd ? `materials/${mat}.4k.jpg` : null,
   size, finish, layout: "grid", matMeters: 1.2, grout: { mm: 1.5, color: "#d9d4ca" }, jitter: 0.015, ...extra,
 });
+// real stone photographs (CC0, ambientCG), with a 4K version for big screens
+const stone = (series) => ({ hd: true, jitter: 0.006, series });
+const ITALIAN = { zh: "意式大理石", en: "Italian marble" }, NATURAL = { zh: "天然大理石", en: "Natural marble" };
 
 export const TILES = [
-  t("calacatta", "both", "雅士白", "Calacatta Oro", "calacatta", [900, 1800], "polished", { matMeters: 2.6, grout: { mm: 1.2, color: "#e2ded6" }, series: { zh: "意式大理石", en: "Italian marble" } }),
-  t("portoro", "both", "黑金花", "Portoro Gold", "portoro", [800, 800], "polished", { matMeters: 2.0, grout: { mm: 1.2, color: "#2b2723" }, series: { zh: "意式大理石", en: "Italian marble" } }),
-  t("jazzwhite", "both", "爵士白", "Jazz White", "jazzwhite", [750, 1500], "satin", { matMeters: 1.8, grout: { mm: 1.5, color: "#dcdad5" }, series: { zh: "岩板", en: "Porcelain slab" } }),
-  t("verde", "both", "大花绿", "Verde Guatemala", "verde", [600, 600], "polished", { matMeters: 1.5, grout: { mm: 1.5, color: "#cfd6cf" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
-  t("nero", "both", "黑白根", "Nero Marquina", "nero", [600, 1200], "polished", { matMeters: 1.8, grout: { mm: 1.5, color: "#2a2a2c" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
-  t("beige", "floor", "莎安娜米黄", "Sahara Beige", "beige", [800, 800], "polished", { layout: "diagonal", matMeters: 1.6, grout: { mm: 1.5, color: "#e3d6bd" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
-  t("cream", "both", "奶油白", "Crema", "cream", [600, 1200], "matte", { layout: "stagger", grout: { mm: 2, color: "#dccfb8" }, series: { zh: "奶油风", en: "Cream collection" } }),
-  t("greystone", "both", "岩板灰", "Grey slab", "greystone", [1200, 2400], "matte", { matMeters: 2.0, grout: { mm: 1, color: "#9a9894" }, series: { zh: "岩板", en: "Porcelain slab" } }),
+  t("calacatta", "both", "雅士白", "Calacatta", "calacatta", [900, 1800], "polished", { ...stone(ITALIAN), matMeters: 2.4, grout: { mm: 1.2, color: "#e2ded6" } }),
+  t("portoro", "both", "黑金花", "Portoro Gold", "portoro", [800, 800], "polished", { ...stone(ITALIAN), matMeters: 2.0, grout: { mm: 1.2, color: "#2b2723" } }),
+  t("jazzwhite", "both", "爵士白", "Jazz White", "jazzwhite", [750, 1500], "satin", { ...stone(NATURAL), matMeters: 1.6, grout: { mm: 1.5, color: "#dcdad5" } }),
+  t("verde", "both", "大花绿", "Verde Guatemala", "verde", [600, 600], "polished", { ...stone(NATURAL), matMeters: 1.8, grout: { mm: 1.5, color: "#cfd6cf" } }),
+  t("nero", "both", "黑白根", "Nero Marquina", "nero", [600, 1200], "polished", { ...stone(NATURAL), matMeters: 2.0, grout: { mm: 1.5, color: "#2a2a2c" } }),
+  t("emperador", "both", "深啡网", "Emperador Dark", "emperador", [800, 800], "polished", { ...stone(NATURAL), matMeters: 1.8, grout: { mm: 1.2, color: "#4a3a2e" } }),
+  t("beige", "floor", "莎安娜米黄", "Sahara Beige", "beige", [800, 800], "polished", { ...stone(NATURAL), layout: "diagonal", matMeters: 1.8, grout: { mm: 1.5, color: "#e3d6bd" } }),
+  t("travertine", "both", "米白洞石", "Travertine", "travertine", [600, 1200], "satin", { ...stone(NATURAL), layout: "stagger", matMeters: 1.6, grout: { mm: 2, color: "#e2d9c6" } }),
+  t("cream", "both", "奶油白", "Crema", "cream", [600, 1200], "matte", { ...stone({ zh: "奶油风", en: "Cream collection" }), layout: "stagger", matMeters: 1.6, grout: { mm: 2, color: "#dccfb8" } }),
+  t("greystone", "both", "岩板灰", "Grey slab", "greystone", [1200, 2400], "matte", { ...stone({ zh: "岩板", en: "Porcelain slab" }), matMeters: 2.4, grout: { mm: 1, color: "#9a9894" } }),
   t("terrazzo", "floor", "水磨石", "Terrazzo", "terrazzo", [600, 600], "satin", { matMeters: 0.9, grout: { mm: 2, color: "#d8d2c6" }, series: { zh: "现代", en: "Modern" } }),
   t("oak", "floor", "原木纹", "Natural oak plank", "oak", [1200, 200], "matte", { layout: "stagger", matMeters: 1.4, grout: { mm: 1.2, color: "#5b4632" }, jitter: 0.06, series: { zh: "木纹砖", en: "Wood-look" } }),
   {

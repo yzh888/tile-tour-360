@@ -228,8 +228,19 @@ function dropSmall(m, w, h, minArea, wrap) {
   return m;
 }
 
-export function cleanLabels(labels, w, h, cam) {
+export function cleanLabels(labelsIn, w, h, cam) {
   const wrap = cam.type === "pano";
+  // nothing at or above eye level can be floor (lamps and ceilings get mistaken for it)
+  const labels = labelsIn.slice(), d = [0, 0, 0];
+  for (let y = 0; y < h; y++) {
+    dirAt(cam, w / 2, y + 0.5, d);
+    if (cam.type === "pano" ? y < h * 0.52 : false) for (let x = 0; x < w; x++) { if (labels[y * w + x] === G.FLOOR) labels[y * w + x] = G.OTHER; }
+    else if (cam.type !== "pano") for (let x = 0; x < w; x++) {
+      if (labels[y * w + x] !== G.FLOOR) continue;
+      dirAt(cam, x + 0.5, y + 0.5, d);
+      if (d[1] > -0.02) labels[y * w + x] = G.OTHER;
+    }
+  }
   const r = Math.max(1, Math.round(w / 700));
   const out = new Uint8Array(labels.length);
   for (const g of [G.CEIL, G.WALL, G.FLOOR]) {
@@ -535,6 +546,41 @@ export function shadingMask(labels, rgba, w, h, wrap) {
         mask[i * 4 + 1] = Math.max(0.15, Math.min(1.95, shade)) * 127.5;
       }
     }
+  }
+  return refineMask(mask, rgba, w, h, wrap);
+}
+
+// Guided filter (He et al.) on the floor and wall channels, with the photo's brightness as the guide:
+// the model's blobby outlines are pulled onto the real edges of lamps, frames, furniture.
+export function refineMask(mask, rgba, w, h, wrap, { radius, eps = 0.0005 } = {}) {
+  const n = w * h, r = radius ?? Math.max(2, Math.round(w / 450));
+  const I = new Float32Array(n), II = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    I[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+    II[i] = I[i] * I[i];
+  }
+  const bb = (a) => boxBlur(a, w, h, r, wrap);
+  const mI = bb(I), mII = bb(II);
+  const p = new Float32Array(n), Ip = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
+  for (const ch of [0, 2]) {
+    let any = false;
+    for (let i = 0; i < n; i++) { p[i] = mask[i * 4 + ch] / 255; Ip[i] = I[i] * p[i]; if (p[i] > 0) any = true; }
+    if (!any) continue;
+    const mp = bb(p), mIp = bb(Ip);
+    for (let i = 0; i < n; i++) {
+      const a = (mIp[i] - mI[i] * mp[i]) / (mII[i] - mI[i] * mI[i] + eps);
+      A[i] = a; B[i] = mp[i] - a * mI[i];
+    }
+    const mA = bb(A), mB = bb(B);
+    for (let i = 0; i < n; i++) {
+      const q = mA[i] * I[i] + mB[i];
+      const t = Math.max(0, Math.min(1, (q - 0.28) / 0.44)); // crisp, but anti-aliased
+      mask[i * 4 + ch] = t * t * (3 - 2 * t) * 255;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const s = mask[i * 4] + mask[i * 4 + 2];
+    if (s > 255) { mask[i * 4] *= 255 / s; mask[i * 4 + 2] *= 255 / s; }
   }
   return mask;
 }

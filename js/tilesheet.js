@@ -36,13 +36,13 @@ export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false
     const im = await loadImage(spec.sheet);
     return { canvas: im, size: spec.sheetMeters };
   }
-  const img = spec.img || (await loadImage(thumb && spec.thumb ? spec.thumb : spec.mat));
+  const img = spec.img || (await loadImage(thumb && spec.thumb ? spec.thumb : maxPx >= 4096 && spec.mat4k ? spec.mat4k : spec.mat));
   const MAX = maxPx;
   const tw = spec.size[0] / 1000, th = spec.size[1] / 1000;
   const cols = Math.max(1, Math.min(14, Math.round(3.2 / tw)));
   const rows = Math.max(1, Math.min(14, Math.round(3.2 / th)));
   const sw = cols * tw, sh = rows * th;
-  const ppm = Math.min(MAX / sw, MAX / sh, 900); // pixels per metre
+  const ppm = Math.min(MAX / sw, MAX / sh, 1400); // pixels per metre
   const W = Math.round(sw * ppm), H = Math.round(sh * ppm);
   const tpw = W / cols, tph = H / rows;
   const cv = document.createElement("canvas");
