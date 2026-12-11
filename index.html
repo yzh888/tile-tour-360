@@ -8,9 +8,9 @@
   <meta property="og:title" content="TileTour 3D · 臻选瓷砖 3D 样板间" />
   <meta property="og:description" content="客厅、卧室、厨房、卫浴 3D 样板间，地面墙面一键换砖。See tiles laid in true-to-size 3D rooms." />
   <meta name="theme-color" content="#0e0d0b" />
-  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=6" />
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js", "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.24/build/index.module.js" } }
   </script>
 </head>
 <body class="three">
@@ -19,6 +19,7 @@
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10H4z"/><circle cx="12" cy="13.2" r="3.4"/></symbol>
     <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M4 16 16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5V20.5"/></symbol>
+    <symbol id="i-hd" viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
     <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -39,6 +40,7 @@
   <div class="tools">
     <button id="btnLang" class="round lang" data-i18n-title="lang"></button>
     <button id="btnSave" class="round" data-i18n-title="save"><svg><use href="#i-save"/></svg></button>
+    <button id="btnHD" class="round hd" data-i18n-title="hd"><svg><use href="#i-hd"/></svg><span data-i18n="hdShort"></span></button>
     <button id="btnMode" class="round" data-i18n-title="doll"><svg><use href="#i-cube"/></svg></button>
     <button id="btnFull" class="round" data-i18n-title="full"><svg><use href="#i-full"/></svg></button>
   </div>
@@ -133,6 +135,6 @@
 
   <input type="file" id="fileTile" accept="image/*" hidden />
 
-  <script type="module" src="js/app3d.js?v=4"></script>
+  <script type="module" src="js/app3d.js?v=11"></script>
 </body>
 </html>

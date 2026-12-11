@@ -214,6 +214,10 @@ body:not(.photo) .photo-only { display: none !important; }
 }
 
 /* 3D mode: links styled as buttons */
+.round.hd { width: auto; padding: 0 13px 0 11px; border-radius: 999px; display: flex; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
+.round.hd.on { animation: hdpulse 1.6s ease-in-out infinite; }
+@keyframes hdpulse { 50% { filter: brightness(1.15); box-shadow: 0 0 0 4px rgba(234, 215, 171, 0.18); } }
+.hint.stay { opacity: 1 !important; }
 a.pill, a.rcard, a.ghost { text-decoration: none; color: inherit; }
 a.pill.gold { color: #1d1710; }
 a.ghost.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

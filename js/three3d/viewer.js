@@ -8,9 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=4";
-import { M } from "./fixtures.js?v=4";
-import { buildSheet } from "../tilesheet.js?v=4";
+import { buildRoom } from "./room.js?v=11";
+import { HDRender } from "./hdrender.js?v=11";
+import { M } from "./fixtures.js?v=11";
+import { buildSheet } from "../tilesheet.js?v=11";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -73,7 +74,7 @@ export class Viewer {
     this.lastCam = new THREE.Matrix4();
     this.lastProj = new THREE.Matrix4();
     r.shadowMap.autoUpdate = false; // the scene is static: shadows are drawn again only when it changes
-    THREE.DefaultLoadingManager.onProgress = () => this.invalidate(true);
+    THREE.DefaultLoadingManager.onProgress = () => { if (!this.hd?.active) this.invalidate(true); };
 
     // sun
     this.sun = new THREE.DirectionalLight(0xfff1dd, 7);
@@ -313,6 +314,7 @@ export class Viewer {
   }
   invalidate(sceneChanged = false) {
     this.frames = 0;
+    this.stopHD();
     if (sceneChanged) this.renderer.shadowMap.needsUpdate = true;
   }
   // re-build at a new size keeping the camera roughly where it was
@@ -557,11 +559,33 @@ export class Viewer {
         this.frames = 0;
         this.lastCam.copy(cam.matrixWorld);
         this.lastProj.copy(cam.projectionMatrix);
+        this.stopHD();
       }
-      if (this.frames <= this.maxFrames) this.render(this.frames++);
+      if (this.hd?.active) {
+        const f = this.hd.step();
+        if (f !== this.hdLast) { this.hdLast = f; this.onHD?.(f); }
+      } else if (this.frames <= this.maxFrames) this.render(this.frames++);
     }
     requestAnimationFrame(this.loop);
   }
+  // ---------------------------------------------------------------- HD (path traced)
+  async startHD() {
+    this.hd ||= new HDRender(this);
+    this.hdLast = -1;
+    this.applyCamera();
+    this.lastCam.copy(this.camera.matrixWorld);
+    this.lastProj.copy(this.camera.projectionMatrix);
+    await this.hd.start();
+  }
+  stopHD() {
+    if (!this.hd?.active) return;
+    this.hd.stop();
+    this.frames = 0;
+    this.onHD?.(null);
+  }
   start() { requestAnimationFrame(this.loop); }
-  snapshot() { this.present(this.shown); return this.canvas.toDataURL("image/jpeg", 0.92); }
+  snapshot() {
+    if (this.hd?.active) this.hd.step(); else this.present(this.shown);
+    return this.canvas.toDataURL("image/jpeg", 0.92);
+  }
 }

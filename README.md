@@ -10,6 +10,7 @@ Six true-to-size rooms modelled in three.js: modern living room, master bedroom,
 - **Room size** sliders change width, depth and ceiling height.
 - **Walk-through view** (drag to look, tap the floor to walk, scroll or pinch to zoom) and **top-down view** (orbit; the near walls hide).
 - Sun through the windows with soft shadows, ambient occlusion, a real planar reflection on polished floors (blurred by finish), mirror reflections, and bump and roughness maps from each tile's joints.
+- HD render (sparkle button): the current view is path traced in the browser with [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT) and three-mesh-bvh, lit by the park HDRI through the windows and denoised as it converges (`js/three3d/hdrender.js`). Moving the camera or changing a tile returns to the real-time view.
 - Furniture: CC0 glTF models from Poly Haven (`tools/get_models.py`); sofa, bed, kitchen and bathroom fittings, doors and windows are built in code in `js/three3d/fixtures.js`. Rooms are plain data in `js/three3d/rooms.js`.
 
 ## Photo / 360° mode (`photo.html`)

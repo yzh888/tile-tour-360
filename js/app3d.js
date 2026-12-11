@@ -1,9 +1,9 @@
 // TileTour 3D: the show rooms are modelled in three.js, so tiles sit exactly on the floor and walls.
 import { SHOP, TILES, FINISH, LAYOUT } from "./catalog.js";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=4";
-import { swatch, cropToTile } from "./tilesheet.js?v=4";
-import { Viewer } from "./three3d/viewer.js?v=4";
-import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=4";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=11";
+import { swatch, cropToTile } from "./tilesheet.js?v=11";
+import { Viewer } from "./three3d/viewer.js?v=11";
+import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const viewer = new Viewer($("view"));
@@ -272,6 +272,39 @@ function setMode(m) {
   showHint();
 }
 $("btnMode").onclick = () => setMode(viewer.mode === "doll" ? "walk" : "doll");
+
+// HD: path trace the current view until it looks like a rendered photo
+let hdBusy = false;
+$("btnHD").onclick = async () => {
+  if (viewer.hd?.active) { viewer.stopHD(); return; }
+  if (hdBusy) return;
+  hdBusy = true;
+  $("btnHD").classList.add("on");
+  hintStay(t("hdLoading"));
+  try {
+    await viewer.startHD();
+    hintStay(t("hdHint"));
+  } catch (e) {
+    console.error(e);
+    $("btnHD").classList.remove("on");
+    hintStay(null);
+    toast(t("hdFail"), 3500);
+  }
+  hdBusy = false;
+};
+viewer.onHD = (f) => {
+  if (f === null) { $("btnHD").classList.remove("on"); hintStay(null); return; }
+  if (f >= 1) { $("btnHD").classList.remove("on"); hintStay(t("hdDone")); setTimeout(() => { if (viewer.hd?.active) hintStay(null); }, 4000); return; }
+  if (f > 0.02) hintStay(`${t("hdProgress")} ${Math.round(f * 100)}%`);
+};
+function hintStay(text) {
+  const h = $("hint");
+  clearTimeout(showHint.timer);
+  if (text == null) { h.classList.remove("stay"); h.classList.add("off"); return; }
+  h.textContent = text;
+  h.classList.remove("off");
+  h.classList.add("stay");
+}
 $("btnSave").onclick = () => {
   const src = viewer.snapshot();
   const img = new Image();

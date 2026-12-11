@@ -91,6 +91,13 @@ const STRINGS = {
     featureWall: "铺在背景墙上",
     allWalls: "铺满四面墙",
     to3d: "3D 样板间",
+    hd: "高清渲染：停在这个角度，算出接近效果图的画面",
+    hdShort: "高清",
+    hdLoading: "正在准备高清渲染…",
+    hdProgress: "高清渲染中",
+    hdDone: "高清渲染完成，可以点下载保存",
+    hdHint: "别动，画面会越来越真实；拖动就回到普通模式",
+    hdFail: "这台设备暂时不支持高清渲染",
   },
   en: {
     docTitle: "TileTour 360 · Fine tiles, seen in real rooms",
@@ -183,6 +190,13 @@ const STRINGS = {
     featureWall: "On the feature wall",
     allWalls: "On all four walls",
     to3d: "3D rooms",
+    hd: "HD render: hold this view for a photo-like image",
+    hdShort: "HD",
+    hdLoading: "Preparing the HD render…",
+    hdProgress: "HD rendering",
+    hdDone: "HD render done. Tap download to save it",
+    hdHint: "Hold still and it gets more realistic; drag to go back",
+    hdFail: "HD render isn't supported on this device yet",
   },
 };
 
