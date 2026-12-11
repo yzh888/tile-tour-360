@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>TileTour 360 · 360° 实景选砖</title>
+  <meta name="description" content="Walk through real rooms in 360° and swap the floor tiles live. 360° 实景漫游，一键换地砖。" />
+  <meta property="og:title" content="TileTour 360 · 360° 实景选砖" />
+  <meta property="og:description" content="拖动看全屋，点一下换地砖。" />
+  <meta name="theme-color" content="#111214" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="hotspots"></div>
+  <div id="fade"></div>
+
+  <header class="brand">
+    <div class="logo">砖</div>
+    <div>
+      <div class="shop" id="shopName"></div>
+      <div class="tagline"><span id="tagline"></span> · <span id="sceneTitle"></span></div>
+    </div>
+  </header>
+
+  <div class="tools">
+    <button id="btnGyro" title="陀螺仪：转动手机看四周" aria-label="陀螺仪">⟲</button>
+    <button id="btnSpin" title="自动旋转" aria-label="自动旋转">◎</button>
+    <button id="btnFull" title="全屏" aria-label="全屏">⛶</button>
+  </div>
+
+  <nav class="scenes" id="sceneBar"></nav>
+
+  <aside class="tiles" id="tilePanel" hidden>
+    <div class="tiles-head">
+      <span>换地砖</span>
+      <span class="head-btns">
+        <button class="ghost" id="btnCompare">按住看原图</button>
+        <button class="cta small" id="btnAskTile">咨询</button>
+      </span>
+    </div>
+    <div class="tile-list" id="tileList"></div>
+  </aside>
+
+  <div class="card" id="infoCard" hidden>
+    <button class="close" id="infoClose" aria-label="关闭">×</button>
+    <div class="card-title" id="infoTitle"></div>
+    <div class="card-spec" id="infoSpec"></div>
+    <p class="card-text" id="infoText"></p>
+    <button class="cta" id="infoAsk">咨询这款</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="hint" id="hint">拖动屏幕看四周 · 双指或滚轮缩放</div>
+  <div class="loader" id="loader"><div class="ring"></div><div id="loadText">加载实景…</div></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
