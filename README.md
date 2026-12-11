@@ -1,5 +1,7 @@
 # TileTour 360 · 360° 实景选砖
 
+**▶ Try it: https://yzh888.github.io/tile-tour-360/** · [English](https://yzh888.github.io/tile-tour-360/?lang=en) · [中文](https://yzh888.github.io/tile-tour-360/?lang=zh)
+
 Walk through real rooms in 360° and swap the floor tiles live. Drag to look around, tap a doorway to move to the next room, tap a tile to lay it on the floor. The photo's own sunlight and shadows stay on the new tiles.
 
 It is one static page (Three.js + a custom shader), so it opens straight from a link or a QR code, including inside WeChat.
