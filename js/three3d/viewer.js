@@ -3,13 +3,14 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js";
-import { M } from "./fixtures.js";
-import { buildSheet } from "../tilesheet.js?v=3";
+import { buildRoom } from "./room.js?v=4";
+import { M } from "./fixtures.js?v=4";
+import { buildSheet } from "../tilesheet.js?v=4";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -29,7 +30,7 @@ export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }));
-    r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+    r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.AgXToneMapping;
@@ -47,13 +48,32 @@ export class Viewer {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    if (!mobile) {
-      this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
-      this.ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: 16 });
-      this.ao.blendIntensity = 0.9;
-      this.composer.addPass(this.ao);
-    }
+    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
+    this.ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: mobile ? 12 : 16 });
+    this.ao.blendIntensity = 0.9;
+    this.composer.addPass(this.ao);
     this.composer.addPass(new OutputPass());
+    this.composer.renderToScreen = false;
+
+    // progressive refinement: while the view moves, one quick frame (no AO); once it stops,
+    // jittered frames (with AO) are averaged for anti-aliasing and a clean image, then rendering stops
+    this.accA = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.accB = this.accA.clone();
+    const vs = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+    this.blendQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tCur: { value: null }, tPrev: { value: null }, uW: { value: 1 } }, vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: "uniform sampler2D tCur, tPrev; uniform float uW; varying vec2 vUv; void main() { gl_FragColor = mix(texture2D(tPrev, vUv), texture2D(tCur, vUv), uW); }",
+    }));
+    this.copyQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { t: { value: null } }, vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: "uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }",
+    }));
+    this.frames = 0;
+    this.maxFrames = mobile ? 12 : 24;
+    this.lastCam = new THREE.Matrix4();
+    this.lastProj = new THREE.Matrix4();
+    r.shadowMap.autoUpdate = false; // the scene is static: shadows are drawn again only when it changes
+    THREE.DefaultLoadingManager.onProgress = () => this.invalidate(true);
 
     // sun
     this.sun = new THREE.DirectionalLight(0xfff1dd, 7);
@@ -180,6 +200,7 @@ export class Viewer {
     mat.userData.refl.value = surface === "floor" ? pbr.refl : 0;
     if (mat.userData.u) { mat.userData.u.tRelief.value = rel; mat.userData.u.uLod.value = 0.6 + pbr.rough * 14; }
     mat.needsUpdate = true;
+    this.invalidate();
     if (surface === "wall") this.setWallsTiled(true);
     else this.floorMesh && (this.floorMesh.material = mat);
   }
@@ -204,6 +225,7 @@ export class Viewer {
     };
   }
   applyPlain(surface) {
+    this.invalidate();
     if (surface === "wall") this.setWallsTiled(false);
     else if (this.floorMesh) this.floorMesh.material = this.plainFloor || (this.plainFloor = new THREE.MeshStandardMaterial({ color: 0xa7a39c, roughness: 0.85 }));
   }
@@ -270,7 +292,7 @@ export class Viewer {
     const sc = this.sun.shadow.camera, R = Math.hypot(w, d) / 2 + 1;
     Object.assign(sc, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 30 });
     sc.updateProjectionMatrix();
-    this.fill.position.set(w / 2, h - 0.3, d / 2);
+    this.fill.position.set(w / 2, h * 0.55, d / 2);
     this.fill.intensity = def.fill ?? 5;
     this.renderer.toneMappingExposure = def.exposure ?? 1;
     // camera
@@ -282,7 +304,16 @@ export class Viewer {
     this.view.fov = innerHeight > innerWidth ? 85 : 68;
     this.controls.target.set(w / 2, 0.6, d / 2);
     this.setMode(this.mode, true);
+    this.invalidate(true);
+    room.pending.forEach((p) => p.then(() => this.invalidate(true), () => {}));
     await Promise.allSettled(room.pending);
+    // compile every shader now rather than on the first drag
+    try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers */ }
+    this.invalidate(true);
+  }
+  invalidate(sceneChanged = false) {
+    this.frames = 0;
+    if (sceneChanged) this.renderer.shadowMap.needsUpdate = true;
   }
   // re-build at a new size keeping the camera roughly where it was
   async resizeRoom(size) {
@@ -309,6 +340,7 @@ export class Viewer {
       this.controls.update();
     }
     this.room.ceiling.visible = mode !== "doll";
+    this.invalidate(true);
     if (this.bgTex) this.scene.background = mode === "doll" ? (this.dollBg ||= new THREE.Color(0x1b1915)) : this.bgTex;
   }
   bindWalk() {
@@ -398,6 +430,9 @@ export class Viewer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
+    this.accA.setSize(w * pr, h * pr);
+    this.accB.setSize(w * pr, h * pr);
+    this.invalidate();
     this.reflRT.setSize(Math.round(w * pr * this.reflScale), Math.round(h * pr * this.reflScale));
   }
   updateReflection() {
@@ -457,25 +492,76 @@ export class Viewer {
         const hide = toCam.dot(W.N) < 0;
         m.visible = !hide;
         m.userData.extras.visible = !hide;
+        for (const o of this.room.wallItems[key] || []) o.visible = !hide;
       }
     }
-    if (this.mode === "walk") for (const m of Object.values(this.room.wallMeshes)) { m.visible = true; m.userData.extras.visible = true; }
+    if (this.mode === "walk") {
+      for (const m of Object.values(this.room.wallMeshes)) { m.visible = true; m.userData.extras.visible = true; }
+      for (const list of Object.values(this.room.wallItems)) for (const o of list) o.visible = true;
+    }
   }
-  render() {
+  // one frame; k = how many still frames came before it (0 = the view just moved)
+  render(k = 0) {
     this.applyCamera();
-    this.camera.updateMatrixWorld();
+    const cam = this.camera;
+    const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
+    if (k > 0) {
+      // sub-pixel jitter (Halton 2, 3) so averaged frames anti-alias edges and grout lines
+      const hal = (i, b) => { let f = 1, x = 0; while (i > 0) { f /= b; x += f * (i % b); i = Math.floor(i / b); } return x; };
+      cam.setViewOffset(size.x, size.y, hal(k, 2) - 0.5, hal(k, 3) - 0.5, size.x, size.y);
+    }
+    cam.updateMatrixWorld();
+    this.ao.enabled = k > 0;
     this.updateReflection();
     this.composer.render();
+    if (k > 0) cam.clearViewOffset();
+    const cur = this.composer.readBuffer.texture;
+    if (k === 0) {
+      // keep this frame: the composer's buffers are reused by the next one
+      this.copyQuad.material.uniforms.t.value = cur;
+      r.setRenderTarget(this.accA);
+      this.copyQuad.render(r);
+      this.present(this.accA.texture);
+      this.shown = this.accA.texture;
+      return;
+    }
+    // running average into the accumulation buffer
+    const m = this.blendQuad.material;
+    m.uniforms.tCur.value = cur;
+    m.uniforms.tPrev.value = this.accA.texture;
+    m.uniforms.uW.value = 1 / (k + 1);
+    r.setRenderTarget(this.accB);
+    this.blendQuad.render(r);
+    [this.accA, this.accB] = [this.accB, this.accA];
+    this.present(this.accA.texture);
+    this.shown = this.accA.texture;
+  }
+  present(tex) {
+    const r = this.renderer;
+    this.copyQuad.material.uniforms.t.value = tex;
+    r.setRenderTarget(null);
+    this.copyQuad.render(r);
   }
   loop(now) {
     if (this.walking) this.walking(now);
     if (this.mode === "walk") {
       this.view.yaw += this.view.vy; this.view.pitch += this.view.vp;
       this.view.vy *= 0.9; this.view.vp *= 0.9;
+      if (Math.abs(this.view.vy) + Math.abs(this.view.vp) < 1e-4) this.view.vy = this.view.vp = 0;
     }
-    if (this.room) this.render();
+    if (this.room) {
+      this.applyCamera();
+      this.camera.updateMatrixWorld();
+      const cam = this.camera;
+      if (!cam.matrixWorld.equals(this.lastCam) || !cam.projectionMatrix.equals(this.lastProj)) {
+        this.frames = 0;
+        this.lastCam.copy(cam.matrixWorld);
+        this.lastProj.copy(cam.projectionMatrix);
+      }
+      if (this.frames <= this.maxFrames) this.render(this.frames++);
+    }
     requestAnimationFrame(this.loop);
   }
   start() { requestAnimationFrame(this.loop); }
-  snapshot() { this.render(); return this.canvas.toDataURL("image/jpeg", 0.92); }
+  snapshot() { this.present(this.shown); return this.canvas.toDataURL("image/jpeg", 0.92); }
 }

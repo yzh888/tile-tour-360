@@ -2,8 +2,8 @@
 // windows, doors, skirting, and the furniture placed against its walls. Units: metres.
 // Room space: x 0..w (east), z 0..d (south), y up. Walls N (z = 0), E (x = w), S (z = d), W (x = 0).
 import * as THREE from "three";
-import { M } from "./fixtures.js";
-import * as FX from "./fixtures.js";
+import { M } from "./fixtures.js?v=4";
+import * as FX from "./fixtures.js?v=4";
 
 const T = 0.2; // wall thickness
 
@@ -122,7 +122,7 @@ export function buildRoom(def, size, { wallTileMat, floorMat, getModel }) {
   const { w, d, h } = size;
   const root = new THREE.Group();
   const walls = wallsOf(w, d);
-  const out = { root, walls, tileWallMeshes: [], skirtings: [], wallMeshes: {}, ceiling: null, mirrors: [], pending: [] };
+  const out = { root, walls, tileWallMeshes: [], skirtings: [], wallMeshes: {}, ceiling: null, mirrors: [], pending: [], wallItems: {} };
   const tileWalls = def.tileWalls === "all" ? ["N", "E", "S", "W"] : def.tileWalls || [];
 
   for (const [key, W] of Object.entries(walls)) {
@@ -211,6 +211,8 @@ export function buildRoom(def, size, { wallTileMat, floorMat, getModel }) {
       if (it.ceiling) obj.position.y = h;
       obj.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false && !it.noShadow; o.receiveShadow = true; } });
       root.add(obj);
+      // things hung on a wall disappear with it in the top-down view
+      if (it.wall && ((it.y ?? 0) > 0.5 || it.fx === "curtain")) (out.wallItems[it.wall] ||= []).push(obj);
       return obj;
     };
     if (it.model) {
