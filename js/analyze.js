@@ -7,7 +7,7 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
-import { lineSegments, cameraFromLines } from "./lines.js?v=16";
+import { lineSegments, cameraFromLines } from "./lines.js?v=17";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
@@ -90,6 +90,91 @@ export function labelsFromProbs(probs, L, w, h) {
       for (let g = 1; g < 4; g++) if (p[g] > p[best]) best = g;
       labels[y * w + x] = best;
     }
+  }
+  return labels;
+}
+
+// Graph-based segmentation (Felzenszwalb & Huttenlocher 2004): the photo cut into regions of like colour
+// whose borders follow its real edges. Returns each pixel's region id.
+export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h) / 4000) } = {}) {
+  const n = w * h, R = new Float32Array(n), Gc = new Float32Array(n), B = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, c = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const o = (yy * w + xx) * 4;
+      r += rgba[o]; g += rgba[o + 1]; b += rgba[o + 2]; c++;
+    }
+    const i = y * w + x;
+    R[i] = r / c; Gc[i] = g / c; B[i] = b / c;
+  }
+  // edges to the right and below, bucket-sorted by colour distance
+  const NB = 443, cnt = new Int32Array(NB + 1), ea = new Int32Array(2 * n), eb = new Int32Array(2 * n), ew = new Uint16Array(2 * n);
+  let m = 0;
+  const add = (i, j) => {
+    const d = Math.round(Math.hypot(R[i] - R[j], Gc[i] - Gc[j], B[i] - B[j]));
+    ea[m] = i; eb[m] = j; ew[m] = d; cnt[d + 1]++; m++;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (x < w - 1) add(i, i + 1);
+    if (y < h - 1) add(i, i + w);
+  }
+  for (let d = 1; d <= NB; d++) cnt[d] += cnt[d - 1];
+  const order = new Int32Array(m);
+  for (let e = 0; e < m; e++) order[cnt[ew[e]]++] = e;
+  const parent = new Int32Array(n), size = new Int32Array(n).fill(1), thr = new Float32Array(n).fill(k);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (const e of order) {
+    let a = find(ea[e]), b = find(eb[e]);
+    if (a === b) continue;
+    const wgt = ew[e];
+    if (wgt <= thr[a] && wgt <= thr[b]) {
+      if (size[a] < size[b]) [a, b] = [b, a];
+      parent[b] = a; size[a] += size[b]; thr[a] = wgt + k / size[a];
+    }
+  }
+  // specks join their most similar neighbour
+  for (const e of order) {
+    let a = find(ea[e]), b = find(eb[e]);
+    if (a !== b && (size[a] < minSize || size[b] < minSize)) {
+      if (size[a] < size[b]) [a, b] = [b, a];
+      parent[b] = a; size[a] += size[b];
+    }
+  }
+  const comp = new Int32Array(n);
+  for (let i = 0; i < n; i++) comp[i] = find(i);
+  return comp;
+}
+
+// Labels for a photo decided region by region instead of pixel by pixel: the model sees the photo at a
+// quarter of its resolution, so on things it is unsure of (a wardrobe front flush with the wall) its
+// per-pixel answer breaks into blobs. Each colour region takes its average answer; a wall or floor that
+// the model is not clearly sure of is left alone, which looks far better than tiles in patches.
+export function labelsByRegion(probs, L, rgba, w, h) {
+  const n = w * h, comp = colourRegions(rgba, w, h);
+  const pix = new Float32Array(n * 4), sum = new Float32Array(n * 4), count = new Int32Array(n), p = [0, 0, 0, 0];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, c = comp[i];
+    sampleProbs(probs, L, ((x + 0.5) / w) * L, ((y + 0.5) / h) * L, p);
+    for (let g = 0; g < 4; g++) { pix[i * 4 + g] = p[g]; sum[c * 4 + g] += p[g]; }
+    count[c]++;
+  }
+  const labels = new Uint8Array(n), big = n * 0.12;
+  for (let i = 0; i < n; i++) {
+    const c = comp[i];
+    let best = 0;
+    if (count[c] > big) {
+      // a very large region may span two surfaces of the same colour: trust the pixel there
+      for (let g = 1; g < 4; g++) if (pix[i * 4 + g] > pix[i * 4 + best]) best = g;
+    } else {
+      for (let g = 1; g < 4; g++) if (sum[c * 4 + g] > sum[c * 4 + best]) best = g;
+      const conf = sum[c * 4 + best] / count[c];
+      if ((best === G.WALL || best === G.FLOOR) && conf < 0.6) best = G.OTHER;
+    }
+    labels[i] = best;
   }
   return labels;
 }

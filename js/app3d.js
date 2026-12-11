@@ -1,9 +1,9 @@
 // TileTour 3D: the show rooms are modelled in three.js, so tiles sit exactly on the floor and walls.
 import { SHOP, TILES, FINISH, LAYOUT } from "./catalog.js";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=16";
-import { swatch, cropToTile } from "./tilesheet.js?v=16";
-import { Viewer } from "./three3d/viewer.js?v=16";
-import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=16";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=17";
+import { swatch, cropToTile } from "./tilesheet.js?v=17";
+import { Viewer } from "./three3d/viewer.js?v=17";
+import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=17";
 
 const $ = (id) => document.getElementById(id);
 const viewer = new Viewer($("view"));
@@ -77,12 +77,39 @@ function specLine(tile) {
   return bits.filter(Boolean).join(" · ");
 }
 const plainName = (s) => t(s === "floor" ? "plainFloor" : "plainWall");
-function wallsNote() { return def.tileWalls === "all" ? t("allWalls") : t("featureWall"); }
+const featureWalls = () => (def.tileWalls === "all" ? ["N", "E", "S", "W"] : def.tileWalls || []);
+function wallsNote() {
+  const sel = viewer.wallSel || new Set(featureWalls()), n = sel.size;
+  if (n === 4) return t("allWalls");
+  if (!n) return t("noWalls");
+  const f = featureWalls();
+  if (n === f.length && f.every((k) => sel.has(k))) return t("featureWall");
+  return t("someWalls").replace("{n}", n);
+}
+// which walls carry the tiles: presets, or a tap on a wall while the wall tab is open
+function setWallScope(keys) {
+  viewer.setWallSel(keys);
+  (viewer.wallPreset ||= {})[def.id] = keys;
+  renderPanel();
+}
+document.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = () => setWallScope(b.dataset.scope === "all" ? ["N", "E", "S", "W"] : featureWalls())));
+viewer.onWallTap = (key) => {
+  if (activeSurface !== "wall" || cur("wall") === "plain") return false;
+  const sel = new Set(viewer.wallSel);
+  const on = !sel.has(key);
+  on ? sel.add(key) : sel.delete(key);
+  setWallScope([...sel]);
+  toast(t(on ? "wallOn" : "wallOff"), 1400);
+  return true;
+};
 function renderPanel() {
   if (!def) return;
   const id = cur(activeSurface), tile = tileById(id);
   $("pickedName").textContent = tile ? L(tile.name) : plainName(activeSurface);
   $("pickedSpec").textContent = [tile ? specLine(tile) : t("original"), activeSurface === "wall" ? wallsNote() : ""].filter(Boolean).join(" · ");
+  $("wallScope").hidden = activeSurface !== "wall";
+  const sel = viewer.wallSel || new Set(), f = featureWalls();
+  document.querySelectorAll("[data-scope]").forEach((b) => b.classList.toggle("on", b.dataset.scope === "all" ? sel.size === 4 : sel.size === f.length && f.every((k) => sel.has(k))));
   const grid = $("tileGrid");
   grid.innerHTML = "";
   const card = (cid, name, sub, swatchFn, cls = "") => {

@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=16";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=16";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=16";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=16";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=17";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=17";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=17";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=17";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -395,7 +395,7 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=16"), import("./lines.js?v=16")]);
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=17"), import("./lines.js?v=17")]);
     const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);
@@ -503,6 +503,7 @@ function setFix(on) {
   $("fixHint").hidden = !on;
   $("btnFix").classList.toggle("held", on);
   if (on) { paint.width = photo.w; paint.height = photo.h; drawOverlay(); applyPhotoView(); }
+  else setPolyMode(false);
 }
 $("btnFix").onclick = () => setFix(paint.hidden);
 document.querySelectorAll("[data-brush]").forEach((b) => (b.onclick = () => {
@@ -524,6 +525,49 @@ function drawOverlay() {
     else if (g === G.WALL) { d[i * 4] = 90; d[i * 4 + 1] = 150; d[i * 4 + 2] = 230; d[i * 4 + 3] = 90; }
   }
   ctx.putImageData(img, 0, 0);
+  // the outline being drawn
+  if (poly.length) {
+    const s = photo.w / paint.getBoundingClientRect().width;
+    ctx.strokeStyle = "#f3d89a"; ctx.fillStyle = "#f3d89a"; ctx.lineWidth = 2.5 * s;
+    ctx.beginPath(); poly.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+    poly.forEach(([x, y], i) => { ctx.beginPath(); ctx.arc(x, y, (i ? 4 : 7) * s, 0, Math.PI * 2); ctx.fill(); });
+  }
+}
+// outline tool: tap the corners of an area (a wall, a wardrobe), close it on the first point
+let polyMode = false, poly = [];
+function setPolyMode(on) {
+  polyMode = on; poly = [];
+  $("btnPoly").classList.toggle("on", on);
+  $("fixHint").textContent = t(on ? "polyHint" : "fixHint");
+  if (photo) drawOverlay();
+}
+$("btnPoly").onclick = () => setPolyMode(!polyMode);
+function polyTap(x, y) {
+  const s = photo.w / paint.getBoundingClientRect().width;
+  if (poly.length >= 3 && Math.hypot(x - poly[0][0], y - poly[0][1]) < 18 * s) {
+    photo.undo.push(photo.labels.slice());
+    if (photo.undo.length > 12) photo.undo.shift();
+    const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+    const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(photo.w - 1, Math.ceil(Math.max(...xs)));
+    const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(photo.h - 1, Math.ceil(Math.max(...ys)));
+    for (let yy = y0; yy <= y1; yy++) {
+      // crossings of this row with the outline -> spans inside it
+      const cx = [];
+      for (let i = 0; i < poly.length; i++) {
+        const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], py = yy + 0.5;
+        if ((ay <= py) !== (by <= py)) cx.push(ax + ((py - ay) / (by - ay)) * (bx - ax));
+      }
+      cx.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < cx.length; k += 2)
+        for (let xx = Math.max(x0, Math.ceil(cx[k] - 0.5)); xx <= Math.min(x1, Math.floor(cx[k + 1] - 0.5)); xx++) photo.labels[yy * photo.w + xx] = brush;
+    }
+    poly = [];
+    drawOverlay();
+    refreshPhotoGeometry(true);
+    return;
+  }
+  poly.push([x, y]);
+  drawOverlay();
 }
 function paintAt(e) {
   const r = paint.getBoundingClientRect();
@@ -577,6 +621,7 @@ function photoXY(e) {
   return [((e.clientX - r.left) / r.width) * photo.w, ((e.clientY - r.top) / r.height) * photo.h];
 }
 paint.addEventListener("pointerdown", (e) => {
+  if (polyMode) { const [x, y] = photoXY(e); polyTap(x, y); return; }
   paint.setPointerCapture(e.pointerId);
   photo.undo.push(photo.labels.slice());
   if (photo.undo.length > 12) photo.undo.shift();

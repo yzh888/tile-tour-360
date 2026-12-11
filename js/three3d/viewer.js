@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=16";
-import { HDRender } from "./hdrender.js?v=16";
-import { M } from "./fixtures.js?v=16";
-import { buildSheet } from "../tilesheet.js?v=16";
+import { buildRoom } from "./room.js?v=17";
+import { HDRender } from "./hdrender.js?v=17";
+import { M } from "./fixtures.js?v=17";
+import { buildSheet } from "../tilesheet.js?v=17";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -67,6 +67,16 @@ export class Viewer {
     this.composer.addPass(this.ao);
     this.composer.addPass(new OutputPass());
     this.composer.renderToScreen = false;
+    // while the view moves: a lighter pipeline (no AO) whose resolution follows the frame rate, so dragging
+    // stays smooth on slow phones and laptops; full resolution comes back as soon as the view stops
+    const rtM = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
+    this.motion = new EffectComposer(r, rtM);
+    this.motion.addPass(new RenderPass(this.scene, this.camera));
+    this.motion.addPass(new OutputPass());
+    this.motion.renderToScreen = false;
+    this.motionScale = mobile ? 0.75 : 1;
+    this.motionTimes = [];
+    this.movedAt = 0;
 
     // progressive refinement: while the view moves, one quick frame (no AO); once it stops,
     // jittered frames (with AO) are averaged for anti-aliasing and a clean image, then rendering stops
@@ -244,8 +254,24 @@ export class Viewer {
   }
   setWallsTiled(on) {
     if (!this.room) return;
-    for (const m of this.room.tileWallMeshes) m.material[0] = on ? this.wallMat : M.paint;
-    for (const s of this.room.skirtings) if (s.userData.tiledWall) s.visible = !on;
+    this.wallsOn = on;
+    for (const [key, m] of Object.entries(this.room.wallMeshes)) m.material[0] = on && this.wallSel.has(key) ? this.wallMat : M.paint;
+    for (const s of this.room.skirtings) s.visible = !(on && this.wallSel.has(s.userData.wall));
+    this.invalidate(true);
+  }
+  // choose the tiled walls: keys from N, E, S, W
+  setWallSel(keys) {
+    this.wallSel = new Set(keys);
+    this.setWallsTiled(this.wallsOn !== false);
+  }
+  // the wall under a screen point, if a wall is the first thing there
+  wallAt(cx, cy) {
+    if (!this.room) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), this.camera);
+    const walls = Object.values(this.room.wallMeshes).filter((m) => m.visible);
+    const hit = ray.intersectObjects([...walls, this.floorMesh, this.room.ceiling].filter(Boolean), false)[0];
+    return hit && hit.object.userData.wall ? hit.object.userData.wall : null;
   }
 
   // ---------------------------------------------------------------- models
@@ -282,6 +308,10 @@ export class Viewer {
 
   // ---------------------------------------------------------------- room
   async setRoom(def, size) {
+    if (this.wallSelFor !== def.id) {
+      this.wallSel = new Set(this.wallPreset?.[def.id] ?? (def.tileWalls === "all" ? ["N", "E", "S", "W"] : def.tileWalls || []));
+      this.wallSelFor = def.id;
+    }
     if (this.room) {
       this.scene.remove(this.room.root);
       this.room.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
@@ -400,7 +430,10 @@ export class Viewer {
       ptr.delete(e.pointerId);
       if (ptr.size < 2) pinch = 0;
       // a tap (not a drag) on the floor walks there
-      if (moved < 6 && performance.now() - downAt < 400 && this.mode === "walk") this.walkTo(e.clientX, e.clientY);
+      if (moved < 6 && performance.now() - downAt < 400) {
+        const wall = this.onWallTap ? this.wallAt(e.clientX, e.clientY) : null;
+        if (!(wall && this.onWallTap(wall)) && this.mode === "walk") this.walkTo(e.clientX, e.clientY);
+      }
     };
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
@@ -451,6 +484,7 @@ export class Viewer {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
+    this.motion.setSize(Math.round(w * this.motionScale), Math.round(h * this.motionScale));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
@@ -536,10 +570,12 @@ export class Viewer {
     }
     cam.updateMatrixWorld();
     this.ao.enabled = k > 0;
-    this.updateReflection();
-    this.composer.render();
+    const moving = k === 0;
+    if (!moving || this.motionScale >= 1 || (this.reflTick = (this.reflTick || 0) + 1) % 2) this.updateReflection();
+    const pipe = moving ? this.motion : this.composer;
+    pipe.render();
     if (k > 0) cam.clearViewOffset();
-    const cur = this.composer.readBuffer.texture;
+    const cur = pipe.readBuffer.texture;
     if (k === 0) {
       // keep this frame: the composer's buffers are reused by the next one
       this.copyQuad.material.uniforms.t.value = cur;
@@ -553,12 +589,27 @@ export class Viewer {
     const m = this.blendQuad.material;
     m.uniforms.tCur.value = cur;
     m.uniforms.tPrev.value = this.accA.texture;
-    m.uniforms.uW.value = 1 / (k + 1);
+    m.uniforms.uW.value = 1 / k;
     r.setRenderTarget(this.accB);
     this.blendQuad.render(r);
     [this.accA, this.accB] = [this.accB, this.accA];
     this.present(this.accA.texture);
     this.shown = this.accA.texture;
+  }
+  // frame times while moving -> resolution of the moving frames (55% .. 100%)
+  adaptMotion(dt) {
+    const T = this.motionTimes;
+    T.push(dt);
+    if (T.length < 10) return;
+    const avg = T.reduce((a, b) => a + b, 0) / T.length;
+    T.length = 0;
+    let s = this.motionScale;
+    if (avg > 26 && s > 0.55) s = Math.max(0.55, s - 0.15);
+    else if (avg < 17.5 && s < 1) s = Math.min(1, s + 0.15);
+    if (s !== this.motionScale) {
+      this.motionScale = s;
+      this.motion.setSize(Math.round(innerWidth * s), Math.round(innerHeight * s));
+    }
   }
   present(tex) {
     const r = this.renderer;
@@ -582,11 +633,16 @@ export class Viewer {
         this.lastCam.copy(cam.matrixWorld);
         this.lastProj.copy(cam.projectionMatrix);
         this.stopHD();
+        if (now - this.movedAt < 100) this.adaptMotion(now - this.movedAt);
+        this.movedAt = now;
       }
       if (this.hd?.active) {
         const f = this.hd.step();
         if (f !== this.hdLast) { this.hdLast = f; this.onHD?.(f); }
-      } else if (this.frames <= this.maxFrames) this.render(this.frames++);
+      } else if (this.frames === 0) this.render(this.frames++);
+      // still: anti-aliased AO frames, but only once the view has rested a moment, so a slow frame
+      // never lands in the middle of a drag
+      else if (this.frames <= this.maxFrames && now - this.movedAt > 140) this.render(this.frames++);
     }
     requestAnimationFrame(this.loop);
   }

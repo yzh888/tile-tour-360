@@ -2,9 +2,9 @@
 // The model (SegFormer-B2 trained on ADE20K, ~29 MB) is served from this site and only
 // downloaded the first time someone uploads a photo; the browser caches it after that.
 import {
-  toPixelValues, groupProbs, labelsFromProbs, panoViewSpecs, renderPanoView, createPanoAccumulator,
+  toPixelValues, groupProbs, labelsFromProbs, labelsByRegion, panoViewSpecs, renderPanoView, createPanoAccumulator,
   buildRoom, photoCamera,
-} from "./analyze.js?v=16";
+} from "./analyze.js?v=17";
 
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 const S = 512;
@@ -90,7 +90,7 @@ export async function analyseUpload(img, onProgress, { hfov = null } = {}) {
     }
     onProgress?.("analyse", 0.7);
     await nextFrame();
-    labels = labelsFromProbs(probs, L, aw, ah);
+    labels = labelsByRegion(probs, L, rgba, aw, ah);
     cam = photoCamera(aw, ah, { pitch: -10 });
   }
   const room = buildRoom(labels, rgba, aw, ah, cam, { camH: isPano ? 1.6 : 1.45, autoPitch: !isPano, hfov });
