@@ -3,60 +3,154 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <title>TileTour 360 · 360° 实景选砖</title>
-  <meta name="description" content="Walk through real rooms in 360° and swap the floor tiles live. 360° 实景漫游，一键换地砖。" />
-  <meta property="og:title" content="TileTour 360 · 360° 实景选砖" />
-  <meta property="og:description" content="拖动看全屋，点一下换地砖。Drag to look around, tap to swap the floor." />
-  <meta name="theme-color" content="#111214" />
+  <title>TileTour 360 · 臻选瓷砖 实景铺贴</title>
+  <meta name="description" content="Walk through real rooms in 360° or upload a photo of your own, and swap the floor and wall tiles live. 360° 实景选砖，上传自家照片一键换砖。" />
+  <meta property="og:title" content="TileTour 360 · 臻选瓷砖 实景铺贴" />
+  <meta property="og:description" content="逛实景样板间，或上传自家照片，地面墙面一键换砖。See tiles laid in real rooms, or in a photo of your own." />
+  <meta name="theme-color" content="#0e0d0b" />
   <link rel="stylesheet" href="css/style.css" />
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
   </script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10H4z"/><circle cx="12" cy="13.2" r="3.4"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 6h9M18 6h1M5 12h3M12 12h7M5 18h11M20 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-gyro" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M3.5 9a9 9 0 0 0 0 6M20.5 9a9 9 0 0 1 0 6"/></symbol>
+    <symbol id="i-spin" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  </svg>
+
   <canvas id="view"></canvas>
-  <div id="hotspots"></div>
+  <canvas id="paint" hidden></canvas>
   <div id="fade"></div>
 
   <header class="brand">
-    <div class="logo">砖</div>
-    <div>
+    <div class="mono">砖</div>
+    <div class="brand-text">
       <div class="shop" id="shopName"></div>
-      <div class="tagline"><span id="tagline"></span> · <span id="sceneTitle"></span></div>
+      <div class="sub"><span id="tagline"></span><span class="dot">·</span><span id="roomTitle"></span></div>
     </div>
   </header>
 
   <div class="tools">
-    <button id="btnLang" class="lang" data-i18n-title="lang"></button>
-    <button id="btnGyro" data-i18n-title="gyro">⟲</button>
-    <button id="btnSpin" data-i18n-title="spin">◎</button>
-    <button id="btnFull" data-i18n-title="full">⛶</button>
+    <button id="btnLang" class="round lang" data-i18n-title="lang"></button>
+    <button id="btnSave" class="round" data-i18n-title="save"><svg><use href="#i-save"/></svg></button>
+    <button id="btnGyro" class="round pano-only" data-i18n-title="gyro"><svg><use href="#i-gyro"/></svg></button>
+    <button id="btnSpin" class="round pano-only on" data-i18n-title="spin"><svg><use href="#i-spin"/></svg></button>
+    <button id="btnFull" class="round" data-i18n-title="full"><svg><use href="#i-full"/></svg></button>
   </div>
 
-  <nav class="scenes" id="sceneBar"></nav>
+  <div class="dock">
+    <button id="btnRooms" class="pill"><svg><use href="#i-grid"/></svg><span data-i18n="rooms"></span></button>
+    <button id="btnUpload" class="pill gold"><svg><use href="#i-camera"/></svg><span data-i18n="uploadRoom"></span></button>
+    <button id="btnAdjust" class="pill photo-only" hidden><svg><use href="#i-sliders"/></svg><span data-i18n="adjust"></span></button>
+  </div>
 
-  <aside class="tiles" id="tilePanel" hidden>
-    <div class="tiles-head">
-      <span data-i18n="tilesHead"></span>
-      <span class="head-btns">
-        <button class="ghost" id="btnCompare" data-i18n="compare"></button>
-        <button class="cta small" id="btnAskTile" data-i18n="ask"></button>
-      </span>
+  <aside class="panel" id="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-surface="floor" data-i18n="floor"></button>
+      <button class="tab" data-surface="wall" data-i18n="wall"></button>
     </div>
-    <div class="tile-list" id="tileList"></div>
+    <div class="picked" id="picked">
+      <div class="picked-name" id="pickedName"></div>
+      <div class="picked-spec" id="pickedSpec"></div>
+    </div>
+    <div class="tile-grid" id="tileGrid"></div>
+    <div class="panel-foot">
+      <button class="ghost" id="btnCompare" data-i18n="compare"></button>
+      <button class="cta" id="btnAsk" data-i18n="ask"></button>
+    </div>
   </aside>
 
-  <div class="card" id="infoCard" hidden>
-    <button class="close" id="infoClose" data-i18n-title="close">×</button>
-    <div class="card-title" id="infoTitle"></div>
-    <div class="card-spec" id="infoSpec"></div>
-    <p class="card-text" id="infoText"></p>
-    <button class="cta" id="infoAsk" data-i18n="askThis"></button>
+  <section class="sheet gallery" id="gallery" hidden>
+    <div class="sheet-head">
+      <div>
+        <div class="kicker">TileTour 360</div>
+        <h2 data-i18n="roomsTitle"></h2>
+      </div>
+      <button class="round" id="galleryClose" data-i18n-title="close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="gallery-body" id="galleryBody"></div>
+  </section>
+
+  <section class="landing" id="landing" hidden>
+    <div class="landing-inner">
+      <div class="mono big">砖</div>
+      <div class="kicker" data-i18n="heroKicker"></div>
+      <h1 data-i18n="heroTitle"></h1>
+      <div class="rule"></div>
+      <p data-i18n="heroText"></p>
+      <div class="landing-btns">
+        <button class="cta big" id="heroExplore" data-i18n="explore"></button>
+        <button class="ghost big" id="heroUpload"><svg><use href="#i-camera"/></svg><span data-i18n="tryMine"></span></button>
+      </div>
+      <div class="note" data-i18n="heroNote"></div>
+    </div>
+  </section>
+
+  <div class="adjust" id="adjustPanel" hidden>
+    <label class="slider"><span data-i18n="tilt"></span><input type="range" id="tiltRange" min="-45" max="20" step="0.5" /><b id="tiltVal"></b></label>
+    <label class="slider"><span data-i18n="scale"></span><input type="range" id="scaleRange" min="0.6" max="1.8" step="0.01" /><b id="scaleVal"></b></label>
+    <div class="fix-row">
+      <button class="ghost" id="btnFix" data-i18n="fix"></button>
+      <span class="brushes" id="brushes" hidden>
+        <button class="chip on" data-brush="2" data-i18n="brushFloor"></button>
+        <button class="chip" data-brush="1" data-i18n="brushWall"></button>
+        <button class="chip" data-brush="0" data-i18n="brushErase"></button>
+        <input type="range" id="brushRange" min="6" max="80" value="28" data-i18n-title="brushSize" />
+        <button class="chip" id="btnUndo" data-i18n="undo"></button>
+      </span>
+    </div>
+    <div class="fix-hint" id="fixHint" hidden data-i18n="fixHint"></div>
+    <button class="cta" id="adjustDone" data-i18n="done"></button>
+  </div>
+
+  <div class="modal" id="tileModal" hidden>
+    <form class="modal-card" id="tileForm">
+      <h3 data-i18n="addTileTitle"></h3>
+      <div class="tile-preview"><canvas id="tilePreview" width="220" height="220"></canvas><p data-i18n="tileTip"></p></div>
+      <label><span data-i18n="tileName"></span><input id="tileName" maxlength="20" data-i18n-ph="myTile" /></label>
+      <label><span data-i18n="tileSize"></span><select id="tileSize"></select></label>
+      <label><span data-i18n="tileUse"></span><select id="tileUse"></select></label>
+      <label><span data-i18n="tileFinish"></span><select id="tileFinish"></select></label>
+      <label><span data-i18n="tileLayout"></span><select id="tileLayout"></select></label>
+      <label><span data-i18n="tileGrout"></span><select id="tileGrout"></select></label>
+      <div class="modal-btns">
+        <button type="button" class="ghost" id="tileCancel" data-i18n="cancel"></button>
+        <button type="submit" class="cta" data-i18n="layIt"></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="saveModal" hidden>
+    <div class="modal-card save-card">
+      <img id="saveImg" alt="" />
+      <p data-i18n="saveHint"></p>
+      <div class="modal-btns">
+        <button class="ghost" id="saveClose" data-i18n="close"></button>
+        <a class="cta" id="saveLink" download="tiletour.jpg" data-i18n="download"></a>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress" id="progress" hidden>
+    <div class="ring"></div>
+    <div class="progress-text" id="progressText"></div>
+    <div class="bar"><i id="progressBar"></i></div>
   </div>
 
   <div class="toast" id="toast"></div>
-  <div class="hint" id="hint" data-i18n="hint"></div>
-  <div class="loader" id="loader"><div class="ring"></div><div id="loadText" data-i18n="loading"></div></div>
+  <div class="hint" id="hint"></div>
+  <div class="loader" id="loader"><div class="mono big">砖</div><div class="ring"></div><div data-i18n="loading"></div></div>
+
+  <input type="file" id="fileRoom" accept="image/*" hidden />
+  <input type="file" id="fileTile" accept="image/*" hidden />
 
   <script type="module" src="js/app.js"></script>
 </body>

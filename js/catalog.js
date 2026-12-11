@@ -1,0 +1,88 @@
+// Everything a shop owner would edit lives in this file: shop details, rooms and tiles.
+// Text fields are { zh, en } pairs.
+
+export const SHOP = {
+  name: "TileTour 360",
+  tagline: { zh: "臻选瓷砖 · 实景铺贴", en: "Fine tiles, seen in real rooms" },
+  // Shown when someone taps the enquiry button. Replace with real details.
+  contact: {
+    zh: "电话 / 微信：138-0000-0000（示例号码）",
+    en: "Phone / WeChat: 138-0000-0000 (sample number)",
+  },
+};
+
+// Room groups shown in the room gallery
+export const GROUPS = [
+  { id: "living", name: { zh: "客餐厅", en: "Living & dining" } },
+  { id: "bed", name: { zh: "卧室", en: "Bedrooms" } },
+  { id: "bath", name: { zh: "卫浴", en: "Bathrooms" } },
+  { id: "hall", name: { zh: "大宅门厅", en: "Grand halls" } },
+  { id: "shell", name: { zh: "毛坯新房", en: "Bare shells" } },
+];
+
+// pano: 2:1 panorama; mask + room json come from tools/precompute.mjs
+// view: where the camera looks first (u, v = fractions across / down the panorama)
+const room = (id, group, zh, en, styleZh, styleEn, view) => ({
+  id, group, title: { zh, en }, style: { zh: styleZh, en: styleEn },
+  pano: `panos/${id}.jpg`, mask: `panos/${id}.mask.png`, room: `panos/${id}.room.json`, view,
+});
+
+export const ROOMS = [
+  room("cayley_interior", "living", "海景客厅", "Sea-view lounge", "现代轻奢", "Modern luxe", { u: 0.47, v: 0.6 }),
+  room("brown_photostudio_04", "living", "白色大平层", "White loft", "极简", "Minimal", { u: 0.5, v: 0.6 }),
+  room("kiara_interior", "living", "开放式餐厨", "Open kitchen & dining", "地中海", "Mediterranean", { u: 0.5, v: 0.6 }),
+  room("living", "living", "阳光客厅", "Sunny living room", "简约", "Simple", { u: 0.62, v: 0.6 }),
+  room("hotel_room", "bed", "酒店式套房", "Hotel suite", "现代轻奢", "Modern luxe", { u: 0.3, v: 0.6 }),
+  room("bedroom", "bed", "海景卧室", "Sea-view bedroom", "度假风", "Resort", { u: 0.63, v: 0.56 }),
+  room("en_suite", "bath", "主卫套间", "En-suite bathroom", "经典", "Classic", { u: 0.5, v: 0.6 }),
+  room("bathroom", "bath", "斜顶卫浴", "Attic bathroom", "现代", "Modern", { u: 0.47, v: 0.58 }),
+  room("entrance_hall", "hall", "欧式门厅", "European entrance hall", "古典", "Classical", { u: 0.5, v: 0.6 }),
+  room("photo_studio_london_hall", "hall", "法式公寓", "French apartment", "法式", "French", { u: 0.5, v: 0.6 }),
+  room("small_empty_house", "shell", "清水新房", "Empty new home", "待装修", "Unfinished", { u: 0.5, v: 0.6 }),
+];
+
+export const START = "cayley_interior";
+
+// ---------------------------------------------------------------- tiles
+// surface: floor | wall | both
+// finish: matte 哑光 | satin 柔光 | polished 抛光 | glossy 亮光
+// mat + matMeters: stone material and how many metres one image of it covers
+// size: [width, height] in mm, layout: grid | stagger | diagonal
+const t = (id, surface, zh, en, mat, size, finish, extra = {}) => ({
+  id, surface, name: { zh, en }, mat: `materials/${mat}.jpg`, thumb: `materials/thumbs/${mat}.jpg`,
+  size, finish, layout: "grid", matMeters: 1.2, grout: { mm: 1.5, color: "#d9d4ca" }, jitter: 0.015, ...extra,
+});
+
+export const TILES = [
+  t("calacatta", "both", "雅士白", "Calacatta Oro", "calacatta", [900, 1800], "polished", { matMeters: 2.6, grout: { mm: 1.2, color: "#e2ded6" }, series: { zh: "意式大理石", en: "Italian marble" } }),
+  t("portoro", "both", "黑金花", "Portoro Gold", "portoro", [800, 800], "polished", { matMeters: 2.0, grout: { mm: 1.2, color: "#2b2723" }, series: { zh: "意式大理石", en: "Italian marble" } }),
+  t("jazzwhite", "both", "爵士白", "Jazz White", "jazzwhite", [750, 1500], "satin", { matMeters: 1.8, grout: { mm: 1.5, color: "#dcdad5" }, series: { zh: "岩板", en: "Porcelain slab" } }),
+  t("verde", "both", "大花绿", "Verde Guatemala", "verde", [600, 600], "polished", { matMeters: 1.5, grout: { mm: 1.5, color: "#cfd6cf" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
+  t("nero", "both", "黑白根", "Nero Marquina", "nero", [600, 1200], "polished", { matMeters: 1.8, grout: { mm: 1.5, color: "#2a2a2c" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
+  t("beige", "floor", "莎安娜米黄", "Sahara Beige", "beige", [800, 800], "polished", { layout: "diagonal", matMeters: 1.6, grout: { mm: 1.5, color: "#e3d6bd" }, series: { zh: "天然石纹", en: "Natural stone look" } }),
+  t("cream", "both", "奶油白", "Crema", "cream", [600, 1200], "matte", { layout: "stagger", grout: { mm: 2, color: "#dccfb8" }, series: { zh: "奶油风", en: "Cream collection" } }),
+  t("greystone", "both", "岩板灰", "Grey slab", "greystone", [1200, 2400], "matte", { matMeters: 2.0, grout: { mm: 1, color: "#9a9894" }, series: { zh: "岩板", en: "Porcelain slab" } }),
+  t("terrazzo", "floor", "水磨石", "Terrazzo", "terrazzo", [600, 600], "satin", { matMeters: 0.9, grout: { mm: 2, color: "#d8d2c6" }, series: { zh: "现代", en: "Modern" } }),
+  t("oak", "floor", "原木纹", "Natural oak plank", "oak", [1200, 200], "matte", { layout: "stagger", matMeters: 1.4, grout: { mm: 1.2, color: "#5b4632" }, jitter: 0.06, series: { zh: "木纹砖", en: "Wood-look" } }),
+  {
+    id: "checker", surface: "floor", name: { zh: "复古棋盘格", en: "Retro checkerboard" }, size: [600, 600], finish: "satin",
+    sheet: "tiles/floor_tiles_06.jpg", sheetMeters: [2.4, 2.4], thumb: "tiles/floor_tiles_06.jpg", series: { zh: "复古", en: "Vintage" },
+  },
+  // wall tiles
+  t("subway", "wall", "白色地铁砖", "White subway", "glaze_white", [300, 75], "glossy", { layout: "stagger", matMeters: 0.6, grout: { mm: 2, color: "#e6e3dd" }, jitter: 0.02, series: { zh: "釉面墙砖", en: "Glazed wall tile" } }),
+  t("zellige", "wall", "祖母绿小方砖", "Emerald zellige", "glaze_green", [100, 100], "glossy", { matMeters: 0.5, grout: { mm: 2, color: "#d6d1c4" }, jitter: 0.08, series: { zh: "手工釉面", en: "Hand-glazed" } }),
+  t("indigo", "wall", "靛蓝小方砖", "Indigo zellige", "glaze_blue", [100, 100], "glossy", { matMeters: 0.5, grout: { mm: 2, color: "#d6d1c4" }, jitter: 0.08, series: { zh: "手工釉面", en: "Hand-glazed" } }),
+  t("greymatte", "wall", "微水泥灰", "Micro-cement grey", "matte_grey", [600, 1200], "matte", { matMeters: 1.2, grout: { mm: 1.5, color: "#8f8e8a" }, series: { zh: "现代", en: "Modern" } }),
+];
+
+export const FINISH = {
+  matte: { gloss: 0, zh: "哑光", en: "Matte" },
+  satin: { gloss: 0.2, zh: "柔光", en: "Satin" },
+  polished: { gloss: 0.46, zh: "抛光", en: "Polished" },
+  glossy: { gloss: 0.38, zh: "亮光", en: "Glossy" },
+};
+export const LAYOUT = {
+  grid: { zh: "直铺", en: "Straight" },
+  stagger: { zh: "错缝", en: "Staggered" },
+  diagonal: { zh: "斜铺", en: "Diagonal" },
+};

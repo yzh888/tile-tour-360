@@ -2,42 +2,32 @@
 
 **▶ Try it: https://yzh888.github.io/tile-tour-360/** · [English](https://yzh888.github.io/tile-tour-360/?lang=en) · [中文](https://yzh888.github.io/tile-tour-360/?lang=zh)
 
-Walk through real rooms in 360° and swap the floor tiles live. Drag to look around, tap a doorway to move to the next room, tap a tile to lay it on the floor. The photo's own sunlight and shadows stay on the new tiles.
+Look around real rooms in 360° and swap the **floor and wall tiles** live, or upload a photo of your own room and tile that. The photo's own light and shadows stay on the new tiles, and polished tiles reflect the room.
 
 It is one static page (Three.js + a custom shader), so it opens straight from a link or a QR code, including inside WeChat.
 
 ## What it does
 
-- **360° rooms.** Drag (or turn your phone with the gyroscope on) to look around; pinch or scroll to zoom.
-- **Room to room.** Hotspots on the doors move you between the living room, bedroom and bathroom with a short walk-in transition.
-- **Swap the floor.** In the living room, pick a tile and it is laid across the real floor in perspective, at its real size. Hold **按住看原图 / Hold: before** to compare with the original floor.
-- **Product cards.** Tap an ⓘ on a wall or floor to see the tile's name, size, finish and a contact button.
-- **Phone first.** Bottom-sheet tile picker, safe-area aware, works in mobile browsers and WeChat.
-- **中文 / English.** The EN / 中 button switches every label, tile and product card. It follows the browser language on first visit; add `?lang=en` or `?lang=zh` to a link to force one.
+- **11 show rooms** in five groups (living rooms, bedrooms, bathrooms, halls, bare shell). Drag or use the gyroscope to look around; pinch or scroll to zoom.
+- **Floor and wall tiles.** Switch the tab and pick a tile: it is laid in perspective, at its real size, following the room's walls and corners. Grid, staggered and 45° diagonal layouts; matte, satin, polished and glossy finishes (polished floors mirror the room).
+- **Your own room.** Upload a normal photo or a 360° panorama. The page finds the floor, walls and ceiling with an AI model that runs in the browser (the photo never leaves the device), then you can tile it. An adjust panel sets camera tilt and room scale, and a brush fixes areas the model got wrong.
+- **Your own tiles.** Photograph a tile, choose its size, finish, layout and grout colour, and it joins the catalogue (kept in this browser).
+- **Hold to compare**, **save the result** as an image with the tile names, and an enquiry button.
+- **中文 / English** everywhere: the EN / 中 button switches every label. `?lang=en` or `?lang=zh` forces one.
 
-## How the tile swap works
+## How it works
 
-Each panorama pixel is a view direction. For directions that point at the floor, the shader intersects the ray with a flat floor plane at the camera's height, so it knows where on the floor (in metres) that pixel is. It samples the tile texture there, which gives correct perspective and tile size.
+Each screen pixel is a view direction. Floor pixels are intersected with a plane at the camera height; wall pixels are looked up in a 1D table that gives, for each compass direction, the distance to the wall and the position along it, so wall tiles wrap around corners. Tiles are sampled at those metre coordinates, multiplied by the surface's original (blurred) brightness.
 
-Two extra channels come from a small mask image per room:
+The floor / wall / ceiling masks and the room outline come from SegFormer (ADE20K). For the show rooms they were computed offline with `tools/precompute.mjs` (B5 model); uploads use a 29 MB B2 model in the browser via transformers.js. The wall outline is fitted from where the floor and ceiling meet the walls, snapped to right angles.
 
-- **R**: where the floor is, so walls, skirting and doors are left alone.
-- **G**: the floor's brightness, blurred so the wood grain disappears but the sun patch and soft shadows stay. The tile colour is multiplied by it.
+## Add rooms or tiles
 
-The living-room mask was traced by hand along the skirting board, then generated with a short Python script.
-
-## Use your own photos
-
-1. Shoot each room with a 360° camera (or export a 720° panorama from 酷家乐 / 三维家). You need a 2:1 equirectangular JPG; 4096×2048 is plenty.
-2. Put it in `panos/` and add the room to `js/scenes.js`. Hotspot positions are fractions of the image: `u` from left to right, `v` from top to bottom.
-3. For a room where tiles should be swappable, add a floor mask (`R` = floor, `G` = floor lighting) and set `cameraHeight` (metres) and `yaw` (turns the tile grid to line up with the walls).
-4. Add tiles to `TILES` in the same file: a seamless texture and how many metres of floor one copy covers.
-
-Shop name, tagline and the contact line are at the top of `js/scenes.js`.
+- Rooms: put a 2:1 equirectangular JPG in a folder and run `cd tools && npm install && node precompute.mjs <folder> <id>`, then add it to `ROOMS` in `js/catalog.js` and run `python tools/room_thumbs.py`.
+- Tiles: add to `TILES` in `js/catalog.js` (a material image from `materials/`, a size in mm, finish and layout). Marble materials are procedural, from `tools/gen_materials.py`.
+- Shop name, tagline and contact line are at the top of `js/catalog.js`.
 
 ## Run locally
-
-Any static server works:
 
 ```
 python -m http.server 8000
@@ -47,13 +37,13 @@ Then open http://localhost:8000.
 
 ## Credits
 
-All panoramas and tile textures are CC0 from [Poly Haven](https://polyhaven.com):
+- Panoramas: CC0 from [Poly Haven](https://polyhaven.com) (Lebombo, Relax Inn Seaview Suite, Modern Bathroom, Cayley Interior, Brown Photostudio 04, Kiara Interior, Hotel Room, En Suite, Entrance Hall, Photo Studio London Hall, Small Empty House).
+- Checker floor texture: *Floor Tiles 06* by Rob Tuytel, CC0, Poly Haven.
+- Segmentation: SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights from Xenova on Hugging Face. Check the model license before commercial use.
+- Marble, stone and glaze materials are generated procedurally.
 
-- Panoramas: *Lebombo* by Greg Zaal (living room), *Relax Inn Seaview Suite* by Dario Barresi & Jenelle van Heerden (bedroom), *Modern Bathroom* by Adrian Kubasa (bathroom)
-- Textures: *Marble 01* and *Floor Tiles 06* by Rob Tuytel; *Granite Tile* and *Interior Tiles* by Charlotte Baglioni
-
-Tile names, sizes and descriptions in the demo are examples, not real products.
+Tile names, sizes and the phone number in the demo are examples, not real products.
 
 ## License
 
-Code: MIT. Images: CC0 (see credits).
+Code: MIT. Panoramas and textures: CC0 (see credits).
