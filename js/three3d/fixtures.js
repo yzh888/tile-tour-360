@@ -159,8 +159,11 @@ export function bed(w = 1.8, l = 2.1, { frame = 0x8c8173, linen = 0xf2efe9, thro
   g.add(mesh(rbox(w + 0.16, 1.15, 0.1, 0.04, 4), fr, 0, 0.575, 0.05)); // headboard
   g.add(mesh(rbox(w + 0.06, 0.32, l, 0.03, 3), fr, 0, 0.18, 0.1 + l / 2)); // base
   g.add(mesh(rbox(w - 0.02, 0.24, l - 0.06, 0.06, 4), fabric(linen), 0, 0.45, 0.12 + l / 2)); // mattress + duvet
-  g.add(mesh(rbox(w + 0.02, 0.06, l * 0.62, 0.03, 3), fabric(linen), 0, 0.565, 0.12 + l * 0.62)); // duvet fold
-  g.add(mesh(rbox(w + 0.04, 0.03, 0.55, 0.015, 2), fabric(throwHex), 0, 0.6, 0.1 + l * 0.8)); // throw
+  // duvet: draped over the mattress and hanging down the sides and foot
+  g.add(mesh(rbox(w + 0.04, 0.05, l * 0.7, 0.025, 3), fabric(linen), 0, 0.575, 0.12 + l * 0.65 - 0.02));
+  for (const sx of [-1, 1]) g.add(mesh(rbox(0.025, 0.2, l * 0.7, 0.012, 2), fabric(linen), sx * (w / 2 + 0.008), 0.49, 0.12 + l * 0.65 - 0.02));
+  g.add(mesh(rbox(w + 0.04, 0.22, 0.025, 0.012, 2), fabric(linen), 0, 0.49, 0.1 + l - 0.005));
+  g.add(mesh(rbox(w + 0.06, 0.025, 0.5, 0.012, 2), fabric(throwHex), 0, 0.61, 0.1 + l * 0.82)); // throw
   for (const x of [-w / 4, w / 4]) g.add(mesh(rbox(w / 2 - 0.08, 0.16, 0.42, 0.07, 4), fabric(0xfaf8f4), x, 0.64, 0.38));
   g.add(mesh(rbox(w / 2.4, 0.13, 0.14, 0.06, 4), fabric(throwHex), 0, 0.62, 0.66));
   return g;
@@ -311,13 +314,14 @@ export function mirrorPanel(w = 0.8, h = 0.9) {
 export function toilet() {
   const g = new THREE.Group();
   // wall-hung: a bowl shaped from a lathe, stretched front to back, and a lid
-  const bowl = mesh(lathe([[0.0, 0.0], [0.13, 0.0], [0.17, 0.05], [0.185, 0.2], [0.182, 0.21], [0.12, 0.2], [0.05, 0.12], [0.0, 0.11]], 64), M.ceramic, 0, 0.2, 0.3);
-  bowl.scale.set(1, 1, 1.45);
+  // egg-shaped body, 36 x 54 cm, hung 22 cm above the floor; rim at 40 cm
+  const bowl = mesh(lathe([[0.0, 0.0], [0.09, 0.0], [0.15, 0.03], [0.175, 0.1], [0.182, 0.16], [0.178, 0.175], [0.15, 0.172], [0.07, 0.1], [0.0, 0.09]], 72), M.ceramic, 0, 0.22, 0.28);
+  bowl.scale.set(1, 1, 1.5);
   g.add(bowl);
-  const back = mesh(rbox(0.36, 0.36, 0.2, 0.05, 4), M.ceramic, 0, 0.26 + 0.12, 0.1);
-  g.add(back);
-  const lid = mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.03, 64), M.ceramic, 0, 0.425, 0.31);
-  lid.scale.set(1, 1, 1.45);
+  g.add(mesh(rbox(0.3, 0.17, 0.12, 0.05, 4), M.ceramic, 0, 0.31, 0.06)); // fixing block into the wall
+  // thin seat lid
+  const lid = mesh(lathe([[0.0, 0.03], [0.14, 0.027], [0.172, 0.016], [0.182, 0.004], [0.18, 0.0], [0.0, 0.0]], 72), M.ceramic, 0, 0.397, 0.285);
+  lid.scale.set(1, 1, 1.5);
   g.add(lid);
   // flush plate on the wall
   boxAt(g, M.chrome, -0.12, 0.98, 0, 0.24, 0.16, 0.012, 0.004);

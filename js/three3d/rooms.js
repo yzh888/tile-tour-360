@@ -97,7 +97,7 @@ export const ROOMS3D = [
     tileWalls: "all",
     defaults: { floor: "greystone", wall: "jazzwhite" },
     sun: false, fill: 9,
-    view: { pos: [0.3, 0.92], look: [0.6, 0.1] },
+    view: { pos: [0.86, 0.88], look: [0.1, 0.4] },
     items: [
       { fx: "showerScreen", args: [0.9, 2.0], wall: "N", ae: 0.9 },
       { fx: "showerHead", args: [0.4], wall: "E", am: 0.45, y: 2.1 },
