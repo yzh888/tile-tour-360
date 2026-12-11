@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=16";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=16";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=16";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=16";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -25,7 +25,7 @@ lutTex.needsUpdate = true;
 
 const U = {
   uMode: { value: 0 }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
-  uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uFoc: { value: new THREE.Vector2(1, 1) }, uPitch: { value: 0 },
+  uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uFoc: { value: new THREE.Vector2(1, 1) }, uPitch: { value: 0 }, uRoll: { value: 0 },
   uImg: { value: blank }, uBlur: { value: blank }, uMask: { value: blank }, uLut: { value: lutTex },
   uWalls: { value: 0 }, uCamH: { value: 1.6 }, uCeilH: { value: 2.8 }, uCompare: { value: 0 }, uExposure: { value: 1 },
   uFloorRot: { value: 0 }, uFloorOrigin: { value: new THREE.Vector2() },
@@ -46,7 +46,7 @@ const material = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     precision highp float;
     varying vec2 vNdc;
-    uniform float uMode, uPitch, uWalls, uCamH, uCeilH, uCompare, uFloorRot, uExposure;
+    uniform float uMode, uPitch, uRoll, uWalls, uCamH, uCeilH, uCompare, uFloorRot, uExposure;
     uniform mat4 uInvProj, uCamWorld;
     uniform vec4 uRect, uF0p, uF1p, uW0p, uW1p;
     uniform vec2 uFoc, uFloorOrigin, uFw, uWw, uFr;
@@ -58,7 +58,9 @@ const material = new THREE.ShaderMaterial({
     vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
     vec2 panoUV(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / PI); }
     vec3 photoDir(vec2 uv) {
-      float x = (uv.x - 0.5) / uFoc.x, y = (uv.y - 0.5) / uFoc.y, c = cos(uPitch), s = sin(uPitch);
+      float x0 = (uv.x - 0.5) / uFoc.x, y0 = (uv.y - 0.5) / uFoc.y, c = cos(uPitch), s = sin(uPitch);
+      float cr = cos(uRoll), sr = sin(uRoll);
+      float x = x0 * cr - y0 * sr, y = x0 * sr + y0 * cr;
       return normalize(vec3(x, y * c + s, y * s - c));
     }
     // direction -> image uv, plus how safely inside the image it is
@@ -67,7 +69,8 @@ const material = new THREE.ShaderMaterial({
       float c = cos(uPitch), s = sin(uPitch);
       float y = d.y * c + d.z * s, z = -d.y * s + d.z * c;
       if (z > -1e-3) return vec3(0.0);
-      vec2 uv = vec2(0.5 + uFoc.x * d.x / -z, 0.5 + uFoc.y * y / -z);
+      float cr = cos(uRoll), sr = sin(uRoll);
+      vec2 uv = vec2(0.5 + uFoc.x * (d.x * cr + y * sr) / -z, 0.5 + uFoc.y * (-d.x * sr + y * cr) / -z);
       float ok = smoothstep(0.0, 0.05, uv.x) * smoothstep(1.0, 0.95, uv.x) * smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
       return vec3(uv, ok);
     }
@@ -137,7 +140,7 @@ const material = new THREE.ShaderMaterial({
       if (uWalls > 0.5 && m.b > 0.004 && ww > 0.001 && on > 0.5 && hz > 1e-4) {
         vec2 w = lut(atan(d.x, -d.z));
         float y = uCamH + d.y * (w.x / hz);
-        if (w.x > 0.0 && y > -0.05 && y < uCeilH + 0.5) {
+        if (w.x > 0.0 && y > -0.05) {
           vec2 q = vec2(w.y, y);
           vec3 c0 = texture2D(uW0, q / uW0p.xy).rgb * uW0p.w;
           vec3 c1 = texture2D(uW1, q / uW1p.xy).rgb * uW1p.w;
@@ -246,7 +249,7 @@ function stepTiles(now) {
   for (const S of Object.values(SURF)) {
     const a = S.anim;
     if (!a) continue;
-    const k = Math.min(1, (now - a.t0) / 450), e = k * k * (3 - 2 * k), w = U[S.w].value;
+    const k = Math.max(0, Math.min(1, (now - a.t0) / 450)), e = k * k * (3 - 2 * k), w = U[S.w].value;
     if (a.out) w.x = a.from * (1 - e);
     else { w.y = e; w.x = Math.min(w.x, 1 - e); }
     if (k >= 1) S.anim = null;
@@ -392,11 +395,12 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const { analyseUpload } = await import("./segment.js");
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=16"), import("./lines.js?v=16")]);
+    const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);
       else showProgress(t("analysing"), 0.7 + f * 0.3);
-    });
+    }, { hfov });
     usePhoto(res);
   } catch (e) {
     console.error(e);
@@ -433,6 +437,7 @@ function usePhoto(res) {
   if (!res.isPano) {
     U.uFoc.value.set(rm.cam.fpx / res.w, rm.cam.fpx / res.h);
     U.uPitch.value = rm.cam.pitch;
+    U.uRoll.value = rm.cam.roll || 0;
     pv.s = 1; pv.x = pv.y = 0;
   } else setViewUV(0.5, 0.6, 80);
   setRoom(r);
@@ -459,6 +464,7 @@ function refreshPhotoGeometry(rebuildMask) {
   Object.assign(room, geo);
   applyGeometry(room);
   U.uPitch.value = photo.cam.pitch;
+  U.uRoll.value = photo.cam.roll || 0;
 }
 
 // ---- adjust panel (photos)
@@ -530,15 +536,67 @@ function paintAt(e) {
   }
   drawOverlay();
 }
+// a tap selects a whole area the way a magic wand does: it spreads over pixels of like colour and stops at
+// edges, so one tap takes a wardrobe door or a rug; a drag paints by hand
+function edgeMap() {
+  const { w, h, rgba } = photo, n = w * h, g = new Float32Array(n), e = new Float32Array(n);
+  for (let i = 0; i < n; i++) g[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const gx = g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - 1] - g[i + w - 1];
+    const gy = g[i + w - 1] + 2 * g[i + w] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - w] - g[i - w + 1];
+    e[i] = Math.hypot(gx, gy) / 4;
+  }
+  return e;
+}
+function wandSelect(x0, y0, step = 7, edge = 9, far = 46) {
+  const { w, h, rgba } = photo;
+  photo.edge ||= edgeMap();
+  const E = photo.edge, sel = new Uint8Array(w * h), q = new Int32Array(w * h);
+  const s = Math.min(h - 1, Math.max(0, y0 | 0)) * w + Math.min(w - 1, Math.max(0, x0 | 0));
+  const c0 = [rgba[s * 4], rgba[s * 4 + 1], rgba[s * 4 + 2]];
+  let n = 0;
+  q[n++] = s; sel[s] = 1;
+  for (let k = 0; k < n; k++) {
+    const i = q[k], x = i % w;
+    for (const j of [i - w, i + w, x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1]) {
+      if (j < 0 || j >= w * h || sel[j]) continue;
+      const dl = Math.abs(rgba[j * 4] - rgba[i * 4]) + Math.abs(rgba[j * 4 + 1] - rgba[i * 4 + 1]) + Math.abs(rgba[j * 4 + 2] - rgba[i * 4 + 2]);
+      const df = Math.abs(rgba[j * 4] - c0[0]) + Math.abs(rgba[j * 4 + 1] - c0[1]) + Math.abs(rgba[j * 4 + 2] - c0[2]);
+      if (dl > step || df > far || E[j] > edge) { sel[j] = 2; continue; } // edge pixel: taken, not spread from
+      sel[j] = 1; q[n++] = j;
+    }
+  }
+  // leaked over most of the photo: try again, stricter
+  if (n > w * h * 0.45 && edge > 4) return wandSelect(x0, y0, step * 0.7, edge * 0.7, far * 0.7);
+  return sel;
+}
+let downAt = null;
+function photoXY(e) {
+  const r = paint.getBoundingClientRect();
+  return [((e.clientX - r.left) / r.width) * photo.w, ((e.clientY - r.top) / r.height) * photo.h];
+}
 paint.addEventListener("pointerdown", (e) => {
   paint.setPointerCapture(e.pointerId);
   photo.undo.push(photo.labels.slice());
   if (photo.undo.length > 12) photo.undo.shift();
-  painting = true;
-  paintAt(e);
+  downAt = [e.clientX, e.clientY, e];
 });
-paint.addEventListener("pointermove", (e) => { if (painting) paintAt(e); });
-const endPaint = () => { if (!painting) return; painting = false; refreshPhotoGeometry(true); };
+paint.addEventListener("pointermove", (e) => {
+  if (!downAt) return;
+  if (!painting && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) { painting = true; paintAt(downAt[2]); }
+  if (painting) paintAt(e);
+});
+const endPaint = (e) => {
+  if (!downAt) return;
+  if (!painting && e.type === "pointerup") {
+    const [x, y] = photoXY(e), sel = wandSelect(x, y);
+    for (let i = 0; i < sel.length; i++) if (sel[i]) photo.labels[i] = brush;
+    drawOverlay();
+  }
+  downAt = null; painting = false;
+  refreshPhotoGeometry(true);
+};
 paint.addEventListener("pointerup", endPaint);
 paint.addEventListener("pointercancel", endPaint);
 
@@ -859,7 +917,7 @@ function tween(ms, fn) {
   return new Promise((res) => {
     const t0 = performance.now();
     const step = (now) => {
-      const k = Math.min(1, (now - t0) / ms);
+      const k = Math.max(0, Math.min(1, (now - t0) / ms));
       fn(k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
       k < 1 ? requestAnimationFrame(step) : res();
     };

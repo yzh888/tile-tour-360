@@ -7,18 +7,24 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
+import { lineSegments, cameraFromLines } from "./lines.js?v=16";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
 // pano:  { type: "pano", w, h }                     equirectangular image
-// photo: { type: "photo", w, h, fpx, pitch }        pinhole, fpx = focal length in pixels
+// photo: { type: "photo", w, h, fpx, pitch, roll }  pinhole, fpx = focal length in pixels; the camera ray
+//        (x, y, -1) is turned by roll about the view axis, then by pitch about x
 export function dirAt(cam, x, y, out = [0, 0, 0]) {
   if (cam.type === "pano") {
     const lon = (x / cam.w - 0.5) * TAU, lat = (0.5 - y / cam.h) * Math.PI;
     out[0] = Math.cos(lat) * Math.sin(lon); out[1] = Math.sin(lat); out[2] = -Math.cos(lat) * Math.cos(lon);
     return out;
   }
-  const cx = (x - cam.w / 2) / cam.fpx, cy = -(y - cam.h / 2) / cam.fpx;
+  let cx = (x - cam.w / 2) / cam.fpx, cy = -(y - cam.h / 2) / cam.fpx;
+  if (cam.roll) {
+    const cr = Math.cos(cam.roll), sr = Math.sin(cam.roll);
+    [cx, cy] = [cx * cr - cy * sr, cx * sr + cy * cr];
+  }
   const c = Math.cos(cam.pitch), s = Math.sin(cam.pitch);
   const X = cx, Y = cy * c + s, Z = cy * s - c; // rotate (cx, cy, -1) about x by pitch
   const n = Math.hypot(X, Y, Z);
@@ -28,7 +34,7 @@ export function dirAt(cam, x, y, out = [0, 0, 0]) {
 
 // phone main cameras are roughly 67 degrees across the long side
 export function photoCamera(w, h, { hfov = 67, pitch = -10 } = {}) {
-  return { type: "photo", w, h, fpx: (Math.max(w, h) / 2) / Math.tan((hfov * Math.PI) / 360), pitch: (pitch * Math.PI) / 180 };
+  return { type: "photo", w, h, fpx: (Math.max(w, h) / 2) / Math.tan((hfov * Math.PI) / 360), pitch: (pitch * Math.PI) / 180, roll: 0 };
 }
 
 // ---------------------------------------------------------------- segmentation helpers
@@ -328,7 +334,7 @@ function intersect(L1, L2) {
 }
 
 // Ordered polyline (closed for panoramas) describing where the walls stand on the floor plane
-export function wallOutline(points, closed) {
+export function wallOutline(points, closed, fixedAlpha = null) {
   if (points.length < 12) return null;
   // bin by azimuth and take medians to kill outliers
   const NB = 720, bins = Array.from({ length: NB }, () => []);
@@ -386,14 +392,16 @@ export function wallOutline(points, closed) {
   // most rooms are rectangular: snap near-orthogonal walls to the dominant direction
   let sx = 0, sz = 0;
   for (const L of lines) { const w = L.pts.length, t = Math.atan2(L.dz, L.dx) * 4; sx += Math.cos(t) * w; sz += Math.sin(t) * w; }
-  const alpha = Math.atan2(sz, sx) / 4;
+  // the room's straight lines know the walls' direction better than the floor contacts do
+  const alpha = fixedAlpha ?? Math.atan2(sz, sx) / 4;
+  const snap = ((fixedAlpha != null ? 25 : 12) * Math.PI) / 180;
   for (const L of lines) {
     const t = Math.atan2(L.dz, L.dx);
     L.raw = t;
     extent(L);
     L.rawLen = L.len;
     const k = Math.round((t - alpha) / (Math.PI / 2));
-    if (Math.abs(t - alpha - (k * Math.PI) / 2) < (12 * Math.PI) / 180) {
+    if (Math.abs(t - alpha - (k * Math.PI) / 2) < snap) {
       const s = alpha + (k * Math.PI) / 2;
       L.dx = Math.cos(s); L.dz = Math.sin(s);
     }
@@ -456,9 +464,19 @@ export function outlineLUT(outline) {
 
 // ---------------------------------------------------------------- full analysis
 // labels: Uint8Array w*h of G.*; rgba: the image at the same size
-export function buildRoom(labelsRaw, rgba, w, h, cam, { camH = 1.6, autoPitch = false } = {}) {
+export function buildRoom(labelsRaw, rgba, w, h, cam, { camH = 1.6, autoPitch = false, hfov = null } = {}) {
+  let est = null;
+  if (autoPitch && cam.type === "photo") {
+    // lens, tilt and wall direction from the photo's straight lines (door frames, corners, tile joints)
+    est = cameraFromLines(lineSegments(rgba, w, h), w, h, { hfov });
+    if (est && est.vLen > 0.4 * Math.max(w, h)) cam = { ...cam, fpx: est.fpx, pitch: est.pitch, roll: est.roll, alpha: est.alpha };
+    else {
+      if (hfov) cam = { ...cam, fpx: Math.max(w, h) / 2 / Math.tan((hfov * Math.PI) / 360) };
+      est = null;
+    }
+  }
   const labels = cleanLabels(labelsRaw, w, h, cam);
-  if (autoPitch && cam.type === "photo") cam = { ...cam, pitch: estimatePitch(labels, w, h, cam, camH) };
+  if (autoPitch && cam.type === "photo" && !est) cam = { ...cam, pitch: estimatePitch(labels, w, h, cam, camH) };
   const geo = roomGeometry(labels, w, h, cam, camH);
   const mask = shadingMask(labels, rgba, w, h, cam.type === "pano");
   return { labels, mask, cam, ...geo };
@@ -508,7 +526,16 @@ export function roomGeometry(labels, w, h, cam, camH) {
     const t = (ceilH - camH) / c.d[1];
     pts.push({ x: c.d[0] * t, z: c.d[2] * t });
   }
-  const outline = wallOutline(pts, closed);
+  let outline = wallOutline(pts, closed, closed ? null : cam.alpha ?? null);
+  if (!outline && !closed && cam.alpha != null && labels.some((v) => v === G.WALL)) {
+    // walls but no visible foot: stand one square to the room 3 m ahead, so the tiles still follow its lines
+    const a = cam.alpha, cands = [a, a + Math.PI / 2];
+    const t = cands.reduce((p, q) => (Math.abs(Math.cos(q)) > Math.abs(Math.cos(p)) ? q : p)); // most across the view
+    const dx = Math.cos(t), dz = Math.sin(t), D = 3;
+    const nx = -dz, nz = dx, sg = nz > 0 ? -1 : 1; // the wall's foot, 3 m ahead of the camera
+    const cx = nx * D * sg, cz = nz * D * sg;
+    outline = { verts: [[cx - dx * 12, cz - dz * 12], [cx + dx * 12, cz + dz * 12]], closed: false, alpha: a, lines: [{ len: 24, S: [cx - dx * 12, cz - dz * 12] }] };
+  }
   const lut = outlineLUT(outline);
 
   // floor tile grid follows the walls; grout starts at the longest wall

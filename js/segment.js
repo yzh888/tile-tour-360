@@ -4,7 +4,7 @@
 import {
   toPixelValues, groupProbs, labelsFromProbs, panoViewSpecs, renderPanoView, createPanoAccumulator,
   buildRoom, photoCamera,
-} from "./analyze.js";
+} from "./analyze.js?v=16";
 
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 const S = 512;
@@ -46,7 +46,7 @@ async function infer(rgba) {
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 // img: an <img> or canvas. Returns everything the viewer needs to show the room with new tiles.
-export async function analyseUpload(img, onProgress) {
+export async function analyseUpload(img, onProgress, { hfov = null } = {}) {
   await loadModel(onProgress);
   const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
   const isPano = Math.abs(w0 / h0 - 2) < 0.04 && w0 >= 2000;
@@ -75,12 +75,25 @@ export async function analyseUpload(img, onProgress) {
     onProgress?.("analyse", 0.2);
     const sq = draw(img, S, S).getContext("2d").getImageData(0, 0, S, S).data;
     const { probs, L } = await infer(sq);
+    onProgress?.("analyse", 0.5);
+    await nextFrame();
+    // a second look at the mirror image, averaged in: steadier edges, fewer odd patches
+    const fl = new Uint8ClampedArray(sq.length);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const a = (y * S + x) * 4, b = (y * S + S - 1 - x) * 4;
+      fl[a] = sq[b]; fl[a + 1] = sq[b + 1]; fl[a + 2] = sq[b + 2]; fl[a + 3] = 255;
+    }
+    const f2 = await infer(fl);
+    for (let g = 0; g < 4; g++) for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+      const i = g * L * L + y * L + x;
+      probs[i] = (probs[i] + f2.probs[g * L * L + y * L + L - 1 - x]) / 2;
+    }
     onProgress?.("analyse", 0.7);
     await nextFrame();
     labels = labelsFromProbs(probs, L, aw, ah);
     cam = photoCamera(aw, ah, { pitch: -10 });
   }
-  const room = buildRoom(labels, rgba, aw, ah, cam, { camH: isPano ? 1.6 : 1.45, autoPitch: !isPano });
+  const room = buildRoom(labels, rgba, aw, ah, cam, { camH: isPano ? 1.6 : 1.45, autoPitch: !isPano, hfov });
   onProgress?.("analyse", 1);
   return { isPano, display: disp, analysis: ana, rgba, w: aw, h: ah, cam: room.cam || cam, room };
 }
