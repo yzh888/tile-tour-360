@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#0e0d0b" />
   <link rel="stylesheet" href="css/style.css?v=6" />
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js", "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.24/build/index.module.js" } }
+    { "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/addons/", "three/examples/jsm/": "./vendor/three/addons/", "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js", "three-gpu-pathtracer": "./vendor/three-gpu-pathtracer/index.module.js" } }
   </script>
 </head>
 <body class="three">
@@ -140,6 +140,6 @@
 
   <input type="file" id="fileTile" accept="image/*" hidden />
 
-  <script type="module" src="js/app3d.js?v=18"></script>
+  <script type="module" src="js/app3d.js?v=19"></script>
 </body>
 </html>

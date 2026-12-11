@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=18";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=18";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=18";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=18";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=19";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=19";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=19";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=19";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -395,7 +395,7 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=18"), import("./lines.js?v=18")]);
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=19"), import("./lines.js?v=19")]);
     const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);

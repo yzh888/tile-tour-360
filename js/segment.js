@@ -4,9 +4,10 @@
 import {
   toPixelValues, groupProbs, labelsFromProbs, labelsByRegion, panoViewSpecs, renderPanoView, createPanoAccumulator,
   buildRoom, photoCamera,
-} from "./analyze.js?v=18";
+} from "./analyze.js?v=19";
 
-const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+// served from this site (vendor/), not a CDN, so it also loads where jsDelivr is blocked or slow
+const LIB = new URL("../vendor/transformers/transformers.min.js", import.meta.url).href;
 const S = 512;
 let ready = null;
 
@@ -15,6 +16,7 @@ function loadModel(onProgress) {
     ready = (async () => {
       const T = await import(LIB);
       T.env.allowRemoteModels = false;
+      T.env.backends.onnx.wasm.wasmPaths = new URL("../vendor/transformers/", import.meta.url).href;
       T.env.allowLocalModels = true;
       T.env.localModelPath = new URL("../models/", import.meta.url).href;
       const files = {};

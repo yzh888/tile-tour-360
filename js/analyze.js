@@ -7,7 +7,7 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
-import { lineSegments, cameraFromLines } from "./lines.js?v=18";
+import { lineSegments, cameraFromLines } from "./lines.js?v=19";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
@@ -192,18 +192,25 @@ export function labelsByRegion(probs, L, rgba, w, h) {
     for (let g = 0; g < 4; g++) { pix[i * 4 + g] = p[g]; sum[c * 4 + g] += p[g]; }
     count[c]++;
   }
+  // pixel answers per region, to tell a region split between two surfaces (wall above, ceiling above that:
+  // a clean boundary) from one the model is torn about (a wardrobe front: wall and "object" in blobs)
+  const votes = new Int32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    let best = 0;
+    for (let g = 1; g < 4; g++) if (pix[i * 4 + g] > pix[i * 4 + best]) best = g;
+    votes[comp[i] * 4 + best]++;
+  }
   const labels = new Uint8Array(n), big = n * 0.12;
   for (let i = 0; i < n; i++) {
     const c = comp[i];
     let best = 0;
-    if (count[c] > big) {
-      // a very large region may span two surfaces of the same colour: trust the pixel there
-      for (let g = 1; g < 4; g++) if (pix[i * 4 + g] > pix[i * 4 + best]) best = g;
-    } else {
-      for (let g = 1; g < 4; g++) if (sum[c * 4 + g] > sum[c * 4 + best]) best = g;
-      const conf = sum[c * 4 + best] / count[c];
-      if ((best === G.WALL || best === G.FLOOR) && conf < 0.6) best = G.OTHER;
-    }
+    for (let g = 1; g < 4; g++) if (sum[c * 4 + g] > sum[c * 4 + best]) best = g;
+    const conf = sum[c * 4 + best] / count[c], torn = votes[c * 4] / count[c];
+    if (count[c] > big && torn < 0.25) {
+      // a very large region may span two surfaces of the same colour: the pixel picks among the surfaces
+      best = 1;
+      for (let g = 2; g < 4; g++) if (pix[i * 4 + g] > pix[i * 4 + best]) best = g;
+    } else if ((best === G.WALL || best === G.FLOOR) && (conf < 0.6 || torn > 0.25)) best = G.OTHER;
     labels[i] = best;
   }
   return labels;
