@@ -1,0 +1,481 @@
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
+import { buildRoom } from "./room.js";
+import { M } from "./fixtures.js";
+import { buildSheet } from "../tilesheet.js";
+
+const DEG = Math.PI / 180;
+const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
+
+// how a tile finish looks: roughness of the tile face, and how mirror-like the floor reflection is
+export const FINISH_PBR = {
+  polished: { rough: 0.05, refl: 0.9 },
+  glossy: { rough: 0.1, refl: 0.7 },
+  satin: { rough: 0.32, refl: 0.35 },
+  matte: { rough: 0.72, refl: 0.0 },
+};
+
+// MODEL_FIX: Poly Haven models are real size; these turn them so their front faces +z
+export const MODEL_FIX = { modern_ceiling_lamp_01: { hang: true } };
+
+export class Viewer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }));
+    r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.AgXToneMapping;
+    r.toneMappingExposure = 1.0;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, 80);
+    this.mode = "walk";
+    this.view = { yaw: 0, pitch: -8, fov: 70, vy: 0, vp: 0 };
+    this.models = new Map();
+    this.gltf = new GLTFLoader();
+    this.sheets = new Map();
+    this.compare = false;
+
+    // composer: render -> ambient occlusion -> tone mapping
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
+    this.composer = new EffectComposer(r, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (!mobile) {
+      this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
+      this.ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: 16 });
+      this.ao.blendIntensity = 0.9;
+      this.composer.addPass(this.ao);
+    }
+    this.composer.addPass(new OutputPass());
+
+    // sun
+    this.sun = new THREE.DirectionalLight(0xfff1dd, 7);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(mobile ? 2048 : 4096, mobile ? 2048 : 4096);
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.radius = 3;
+    this.scene.add(this.sun, this.sun.target);
+    // soft warm fill from the ceiling lights
+    this.fill = new THREE.PointLight(0xffe2bf, 6, 0, 1.6);
+    this.scene.add(this.fill);
+
+    // floor reflection target (mipmapped so rougher tiles get a blurrier reflection)
+    const rs = mobile ? 0.35 : 0.5;
+    this.reflRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.reflScale = rs;
+    this.reflCam = new THREE.PerspectiveCamera();
+    this.reflMatrix = new THREE.Matrix4();
+
+    this.floorMat = this.makeTileMaterial(true);
+    this.wallMat = this.makeTileMaterial(false);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enabled = false;
+    this.controls.enableDamping = true;
+    this.controls.maxPolarAngle = 80 * DEG;
+    this.controls.minDistance = 3;
+    this.controls.maxDistance = 16;
+    this.bindWalk();
+
+    addEventListener("resize", () => this.resize());
+    this.resize();
+    this.clock = new THREE.Clock();
+    this.loop = this.loop.bind(this);
+  }
+
+  // interior light comes from a neutral studio room (the park HDR tinted the ceiling green);
+  // the park photo is only the view out of the windows
+  async loadEnvironment(bgUrl) {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.75;
+    pmrem.dispose();
+    const bg = await new THREE.TextureLoader().loadAsync(bgUrl);
+    bg.mapping = THREE.EquirectangularReflectionMapping;
+    bg.colorSpace = THREE.SRGBColorSpace;
+    this.scene.background = this.bgTex = bg;
+    this.scene.backgroundIntensity = 1.5;
+  }
+
+  // ---------------------------------------------------------------- materials
+  makeTileMaterial(isFloor) {
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 1, bumpScale: 1.2 });
+    mat.userData.refl = { value: 0 };
+    mat.customProgramCacheKey = () => (isFloor ? "tile-floor" : "tile-wall");
+    if (isFloor) {
+      const u = { tRefl: { value: this.reflRT.texture }, uRefl: mat.userData.refl, uLod: { value: 1 }, uReflM: { value: this.reflMatrix }, tRelief: { value: null } };
+      mat.userData.u = u;
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, u);
+        sh.vertexShader = sh.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform mat4 uReflM;\nvarying vec4 vReflUv;")
+          .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvReflUv = uReflM * modelMatrix * vec4(transformed, 1.0);");
+        sh.fragmentShader = sh.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform sampler2D tRefl; uniform sampler2D tRelief; uniform float uRefl; uniform float uLod;\nvarying vec4 vReflUv;")
+          .replace("#include <opaque_fragment>", `
+            if (uRefl > 0.001) {
+              vec2 ruv = vReflUv.xy / vReflUv.w;
+              vec3 rc = textureLod(tRefl, ruv, uLod).rgb;
+              float face = texture2D(tRelief, vMapUv).r;
+              float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+              float F = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+              float k = min(0.92, uRefl * (0.1 + 0.9 * F)) * smoothstep(0.55, 0.95, face);
+              outgoingLight = outgoingLight * (1.0 - k) + rc * k;
+            }
+            #include <opaque_fragment>`);
+      };
+    }
+    return mat;
+  }
+
+  async tileTextures(tile) {
+    const key = tile.id;
+    if (!this.sheets.has(key)) {
+      const p = buildSheet(tile, 7, { maxPx: mobile ? 2048 : 4096, relief: true, flat: true }).then(({ canvas, size, relief }) => {
+        const map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const rel = new THREE.CanvasTexture(relief);
+        for (const t of [map, rel]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); }
+        return { map, rel, size };
+      });
+      this.sheets.set(key, p);
+      p.catch(() => this.sheets.delete(key));
+    }
+    return this.sheets.get(key);
+  }
+
+  // tile = catalogue entry, or null for the room's untiled finish
+  async setTile(surface, tile) {
+    const mat = surface === "floor" ? this.floorMat : this.wallMat;
+    this.current = this.current || {};
+    this.current[surface] = tile;
+    if (!tile) { this.applyPlain(surface); return; }
+    const { map, rel, size } = await this.tileTextures(tile);
+    if (this.current[surface] !== tile) return;
+    const pbr = FINISH_PBR[tile.finish] || FINISH_PBR.satin;
+    const rot = surface === "floor" && tile.layout === "diagonal" ? 45 * DEG : 0;
+    for (const t of [map, rel]) {
+      t.repeat.set(1 / size[0], 1 / size[1]);
+      t.rotation = rot;
+      t.center.set(0, 0);
+    }
+    mat.map = map;
+    mat.bumpMap = rel;
+    mat.roughnessMap = rel;
+    // relief is white on the tile face: roughness map g = 1 there, so scale it to the finish; joints stay rough
+    mat.roughness = 1;
+    mat.userData.faceRough = pbr.rough;
+    mat.color.setScalar(1);
+    mat.clearcoat = 0;
+    this.patchRoughness(mat, pbr.rough);
+    mat.envMapIntensity = surface === "floor" ? 0.35 : 1;
+    mat.userData.refl.value = surface === "floor" ? pbr.refl : 0;
+    if (mat.userData.u) { mat.userData.u.tRelief.value = rel; mat.userData.u.uLod.value = 0.6 + pbr.rough * 14; }
+    mat.needsUpdate = true;
+    if (surface === "wall") this.setWallsTiled(true);
+    else this.floorMesh && (this.floorMesh.material = mat);
+  }
+  // roughness from the relief map: face -> finish roughness, joint -> 0.9
+  patchRoughness(mat, faceRough) {
+    mat.userData.faceRoughU = mat.userData.faceRoughU || { value: faceRough };
+    mat.userData.faceRoughU.value = faceRough;
+    const prev = mat.onBeforeCompile;
+    if (mat.userData.roughPatched) return;
+    mat.userData.roughPatched = true;
+    mat.onBeforeCompile = (sh, r) => {
+      prev && prev.call(mat, sh, r);
+      sh.uniforms.uFaceRough = mat.userData.faceRoughU;
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uFaceRough;")
+        .replace("#include <roughnessmap_fragment>", `
+          float roughnessFactor = roughness;
+          #ifdef USE_ROUGHNESSMAP
+            float rf = texture2D(roughnessMap, vRoughnessMapUv).g;
+            roughnessFactor = mix(0.9, uFaceRough, smoothstep(0.5, 0.95, rf));
+          #endif`);
+    };
+  }
+  applyPlain(surface) {
+    if (surface === "wall") this.setWallsTiled(false);
+    else if (this.floorMesh) this.floorMesh.material = this.plainFloor || (this.plainFloor = new THREE.MeshStandardMaterial({ color: 0xa7a39c, roughness: 0.85 }));
+  }
+  setWallsTiled(on) {
+    if (!this.room) return;
+    for (const m of this.room.tileWallMeshes) m.material[0] = on ? this.wallMat : M.paint;
+    for (const s of this.room.skirtings) if (s.userData.tiledWall) s.visible = !on;
+  }
+
+  // ---------------------------------------------------------------- models
+  getModel(id) {
+    if (!this.models.has(id)) {
+      this.models.set(id, this.gltf.loadAsync(`models3d/${id}/${id}.gltf`).then((g) => {
+        const s = g.scene;
+        const fix = MODEL_FIX[id] || {};
+        if (fix.rot) s.rotation.y = fix.rot * DEG;
+        const wrap = new THREE.Group();
+        wrap.add(s);
+        wrap.updateMatrixWorld(true);
+        // sit on the floor (or hang from the ceiling), back against the wall, centred left-right
+        const box = new THREE.Box3().setFromObject(wrap);
+        s.position.x -= (box.min.x + box.max.x) / 2;
+        s.position.z -= fix.center ? (box.min.z + box.max.z) / 2 : box.min.z;
+        s.position.y -= fix.hang ? box.max.y : box.min.y;
+        s.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        return wrap;
+      }));
+    }
+    return this.models.get(id);
+  }
+
+  // ---------------------------------------------------------------- room
+  async setRoom(def, size) {
+    if (this.room) {
+      this.scene.remove(this.room.root);
+      this.room.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+      for (const m of this.mirrorObjs || []) m.dispose?.();
+    }
+    this.def = def;
+    this.size = size;
+    const room = buildRoom(def, size, { wallTileMat: this.wallMat, floorMat: this.floorMat, getModel: (id) => this.getModel(id) });
+    this.room = room;
+    this.floorMesh = room.floor;
+    this.scene.add(room.root);
+    // mirrors are real reflections
+    this.mirrorObjs = [];
+    for (const { obj, w, h } of room.mirrors) {
+      const mr = new Reflector(new THREE.PlaneGeometry(w, h), { textureWidth: 1024, textureHeight: 1024, color: 0xc8c8c8, clipBias: 0.003 });
+      mr.position.set(0, 0, 0.026);
+      obj.add(mr);
+      this.mirrorObjs.push(mr);
+    }
+    const { w, d, h } = size;
+    // sun through the main window
+    this.sun.visible = def.sun !== false;
+    const sw = def.sun || { wall: "N", yaw: 30, elev: 38 };
+    const n = room.walls[sw.wall].N;
+    const dir = new THREE.Vector3(n.x, 0, n.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), (sw.yaw || 0) * DEG);
+    dir.y = -Math.tan((sw.elev || 38) * DEG);
+    dir.normalize();
+    const c = new THREE.Vector3(w / 2, 0, d / 2);
+    this.sun.target.position.copy(c);
+    this.sun.position.copy(c).addScaledVector(dir, -12);
+    const sc = this.sun.shadow.camera, R = Math.hypot(w, d) / 2 + 1;
+    Object.assign(sc, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 30 });
+    sc.updateProjectionMatrix();
+    this.fill.position.set(w / 2, h - 0.3, d / 2);
+    this.fill.intensity = def.fill ?? 5;
+    this.renderer.toneMappingExposure = def.exposure ?? 1;
+    // camera
+    const v = def.view || {};
+    this.eye = new THREE.Vector3((v.pos?.[0] ?? 0.2) * w, 1.55, (v.pos?.[1] ?? 0.8) * d);
+    const look = new THREE.Vector3((v.look?.[0] ?? 0.6) * w, 1.1, (v.look?.[1] ?? 0.3) * d).sub(this.eye);
+    this.view.yaw = Math.atan2(look.x, -look.z) / DEG;
+    this.view.pitch = Math.atan2(look.y, Math.hypot(look.x, look.z)) / DEG;
+    this.view.fov = innerHeight > innerWidth ? 85 : 68;
+    this.controls.target.set(w / 2, 0.6, d / 2);
+    this.setMode(this.mode, true);
+    await Promise.allSettled(room.pending);
+  }
+  // re-build at a new size keeping the camera roughly where it was
+  async resizeRoom(size) {
+    const fx = this.eye.x / this.size.w, fz = this.eye.z / this.size.d, keep = { ...this.view };
+    await this.setRoom(this.def, size);
+    this.eye.set(fx * size.w, 1.55, fz * size.d);
+    Object.assign(this.view, keep);
+    this.setTile("floor", this.current?.floor || null);
+    this.setTile("wall", this.current?.wall || null);
+  }
+
+  // ---------------------------------------------------------------- views
+  setMode(mode, snap = false) {
+    this.mode = mode;
+    this.controls.enabled = mode === "doll";
+    const { w, d, h } = this.size;
+    if (mode === "doll") {
+      this.camera.fov = 45;
+      this.camera.updateProjectionMatrix();
+      const c = new THREE.Vector3(w / 2, 0, d / 2);
+      this.controls.target.copy(c);
+      if (snap || !this.dollSet) this.camera.position.set(c.x + w * 0.6 + 2, h + Math.max(w, d) * 0.9 + 2, c.z + d * 0.9 + 2);
+      this.dollSet = true;
+      this.controls.update();
+    }
+    this.room.ceiling.visible = mode !== "doll";
+    if (this.bgTex) this.scene.background = mode === "doll" ? (this.dollBg ||= new THREE.Color(0x1b1915)) : this.bgTex;
+  }
+  bindWalk() {
+    const el = this.canvas, ptr = new Map();
+    let pinch = 0, moved = 0, downAt = 0;
+    el.addEventListener("pointerdown", (e) => {
+      if (this.mode !== "walk") return;
+      el.setPointerCapture(e.pointerId);
+      ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = 0; downAt = performance.now();
+      this.view.vy = this.view.vp = 0;
+      this.onInput?.();
+    });
+    el.addEventListener("pointermove", (e) => {
+      const p = ptr.get(e.pointerId);
+      if (!p || this.mode !== "walk") return;
+      if (ptr.size === 2) {
+        p.x = e.clientX; p.y = e.clientY;
+        const [a, b] = [...ptr.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) this.view.fov = THREE.MathUtils.clamp(this.view.fov * (pinch / dd), 35, 100);
+        pinch = dd;
+        return;
+      }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      const k = this.view.fov / innerHeight;
+      this.view.yaw -= dx * k; this.view.pitch += dy * k;
+      this.view.vy = -dx * k; this.view.vp = dy * k;
+    });
+    const up = (e) => {
+      if (!ptr.has(e.pointerId)) return;
+      ptr.delete(e.pointerId);
+      if (ptr.size < 2) pinch = 0;
+      // a tap (not a drag) on the floor walks there
+      if (moved < 6 && performance.now() - downAt < 400 && this.mode === "walk") this.walkTo(e.clientX, e.clientY);
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", (e) => {
+      if (this.mode !== "walk") return;
+      e.preventDefault();
+      this.view.fov = THREE.MathUtils.clamp(this.view.fov * Math.exp(e.deltaY * 0.001), 35, 100);
+    }, { passive: false });
+    addEventListener("keydown", (e) => {
+      if (this.mode !== "walk" || !this.size) return;
+      const f = { w: 1, ArrowUp: 1, s: -1, ArrowDown: -1 }[e.key];
+      const sd = { a: -1, d: 1 }[e.key];
+      if (!f && !sd && e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.key === "ArrowLeft") this.view.yaw -= 5;
+      if (e.key === "ArrowRight") this.view.yaw += 5;
+      const y = this.view.yaw * DEG, step = 0.25;
+      if (f) this.moveEye(this.eye.x + Math.sin(y) * step * f, this.eye.z - Math.cos(y) * step * f);
+      if (sd) this.moveEye(this.eye.x + Math.cos(y) * step * sd, this.eye.z + Math.sin(y) * step * sd);
+    });
+  }
+  moveEye(x, z, animate = false) {
+    const m = 0.3, { w, d } = this.size;
+    const tx = THREE.MathUtils.clamp(x, m, w - m), tz = THREE.MathUtils.clamp(z, m, d - m);
+    if (!animate) { this.eye.x = tx; this.eye.z = tz; return; }
+    const sx = this.eye.x, sz = this.eye.z, t0 = performance.now();
+    this.walking = (now) => {
+      const k = Math.min(1, (now - t0) / 700), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      this.eye.x = sx + (tx - sx) * e; this.eye.z = sz + (tz - sz) * e;
+      if (k >= 1) this.walking = null;
+    };
+  }
+  walkTo(cx, cy) {
+    const ndc = new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.intersectObject(this.floorMesh, false)[0];
+    if (!hit) return;
+    const v = new THREE.Vector3(hit.point.x - this.eye.x, 0, hit.point.z - this.eye.z);
+    const dist = v.length();
+    if (dist < 0.3) return;
+    // stop a little short, as you would in front of something
+    v.multiplyScalar(Math.max(0, dist - 0.6) / dist);
+    this.moveEye(this.eye.x + v.x, this.eye.z + v.z, true);
+  }
+
+  // ---------------------------------------------------------------- render
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    const pr = this.renderer.getPixelRatio();
+    this.reflRT.setSize(Math.round(w * pr * this.reflScale), Math.round(h * pr * this.reflScale));
+  }
+  updateReflection() {
+    const k = this.floorMat.userData.refl.value;
+    if (!(k > 0) || this.floorMesh.material !== this.floorMat) return;
+    const cam = this.camera, rc = this.reflCam;
+    const P = new THREE.Vector3(0, 0.0005, 0), N = new THREE.Vector3(0, 1, 0);
+    const cp = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const view = P.clone().sub(cp);
+    if (view.dot(N) > 0) return;
+    view.reflect(N).negate().add(P);
+    const rot = new THREE.Matrix4().extractRotation(cam.matrixWorld);
+    const look = new THREE.Vector3(0, 0, -1).applyMatrix4(rot).add(cp);
+    const target = P.clone().sub(look).reflect(N).negate().add(P);
+    rc.position.copy(view);
+    rc.up.set(0, 1, 0).applyMatrix4(rot).reflect(N);
+    rc.lookAt(target);
+    rc.far = cam.far;
+    rc.updateMatrixWorld();
+    rc.projectionMatrix.copy(cam.projectionMatrix);
+    this.reflMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+    this.reflMatrix.multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);
+    // oblique near plane = the floor, so nothing below it shows up
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(N, P).applyMatrix4(rc.matrixWorldInverse);
+    const clip = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const pm = rc.projectionMatrix.elements, q = new THREE.Vector4();
+    q.x = (Math.sign(clip.x) + pm[8]) / pm[0];
+    q.y = (Math.sign(clip.y) + pm[9]) / pm[5];
+    q.z = -1;
+    q.w = (1 + pm[10]) / pm[14];
+    clip.multiplyScalar(2 / clip.dot(q));
+    pm[2] = clip.x; pm[6] = clip.y; pm[10] = clip.z + 1 - 0.0005; pm[14] = clip.w;
+    this.floorMesh.visible = false;
+    const r = this.renderer, prevRT = r.getRenderTarget(), prevShadow = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.setRenderTarget(this.reflRT);
+    r.clear();
+    r.render(this.scene, rc);
+    r.setRenderTarget(prevRT);
+    r.shadowMap.autoUpdate = prevShadow;
+    this.floorMesh.visible = true;
+  }
+  applyCamera() {
+    const v = this.view, cam = this.camera;
+    if (this.mode === "walk") {
+      v.pitch = THREE.MathUtils.clamp(v.pitch, -80, 80);
+      cam.position.copy(this.eye);
+      const y = v.yaw * DEG, p = v.pitch * DEG;
+      cam.lookAt(this.eye.x + Math.cos(p) * Math.sin(y), this.eye.y + Math.sin(p), this.eye.z - Math.cos(p) * Math.cos(y));
+      if (cam.fov !== v.fov) { cam.fov = v.fov; cam.updateProjectionMatrix(); }
+    } else {
+      this.controls.update();
+      // hide the walls between the camera and the room
+      for (const [key, m] of Object.entries(this.room.wallMeshes)) {
+        const W = this.room.walls[key];
+        const toCam = cam.position.clone().sub(W.s);
+        const hide = toCam.dot(W.N) < 0;
+        m.visible = !hide;
+        m.userData.extras.visible = !hide;
+      }
+    }
+    if (this.mode === "walk") for (const m of Object.values(this.room.wallMeshes)) { m.visible = true; m.userData.extras.visible = true; }
+  }
+  render() {
+    this.applyCamera();
+    this.camera.updateMatrixWorld();
+    this.updateReflection();
+    this.composer.render();
+  }
+  loop(now) {
+    if (this.walking) this.walking(now);
+    if (this.mode === "walk") {
+      this.view.yaw += this.view.vy; this.view.pitch += this.view.vp;
+      this.view.vy *= 0.9; this.view.vp *= 0.9;
+    }
+    if (this.room) this.render();
+    requestAnimationFrame(this.loop);
+  }
+  start() { requestAnimationFrame(this.loop); }
+  snapshot() { this.render(); return this.canvas.toDataURL("image/jpeg", 0.92); }
+}

@@ -31,7 +31,9 @@ function rng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false } = {}) {
+// relief: also return a grey canvas (white tile face, black joint, a small bevel between) for bump/roughness
+// flat: no painted bevel highlights (real lighting does that in 3D)
+export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false, relief = false, flat = false } = {}) {
   if (spec.sheet) {
     const im = await loadImage(spec.sheet);
     return { canvas: im, size: spec.sheetMeters };
@@ -48,6 +50,13 @@ export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
+  let rcv = null, rctx = null;
+  if (relief) {
+    rcv = document.createElement("canvas");
+    rcv.width = W; rcv.height = H;
+    rctx = rcv.getContext("2d");
+    rctx.fillStyle = "#000"; rctx.fillRect(0, 0, W, H);
+  }
   const rand = rng(seed);
   // joints are drawn a little wider than life so they survive being seen from across a room
   const g = Math.max(thumb ? 0.8 : 1.8, ((spec.grout?.mm ?? 2) / 1000) * ppm * 1.5);
@@ -65,6 +74,13 @@ export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false
     ctx.fillStyle = groutColor;
     ctx.fillRect(x, y, tpw, g);
     ctx.fillRect(x, y, g, tph);
+    if (rctx) {
+      const b = Math.max(1, ppm * 0.0016); // ~1.5 mm eased edge
+      rctx.fillStyle = "#000"; rctx.fillRect(x, y, tpw, tph);
+      rctx.fillStyle = "#8a8a8a"; rctx.fillRect(x + g, y + g, tpw - g, tph - g);
+      rctx.fillStyle = "#fff"; rctx.fillRect(x + g + b, y + g + b, tpw - g - 2 * b, tph - g - 2 * b);
+    }
+    if (flat) return;
     // a hint of bevel so joints read as edges, not painted lines
     ctx.fillStyle = "rgba(255,255,255,0.16)";
     ctx.fillRect(x + g, y + g, tpw - g, 1);
@@ -90,7 +106,7 @@ export async function buildSheet(spec, seed = 7, { maxPx = MAX_PX, thumb = false
       if (x + tpw > W + 0.5) drawTile(x - W, y, crop, flip, shade);
     }
   }
-  return { canvas: cv, size: [sw, sh] };
+  return { canvas: cv, size: [sw, sh], relief: rcv };
 }
 
 // A small square preview of about 1.6 m of the tile laid out, for the picker cards

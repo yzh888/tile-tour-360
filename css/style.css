@@ -212,3 +212,9 @@ body:not(.photo) .photo-only { display: none !important; }
   .rcard .meta { flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
   .rcard .nm { font-size: 14px; }
 }
+
+/* 3D mode: links styled as buttons */
+a.pill, a.rcard, a.ghost { text-decoration: none; color: inherit; }
+a.pill.gold { color: #1d1710; }
+a.ghost.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+a.rcard.upload .ph { display: grid; place-items: center; color: var(--gold-2); }

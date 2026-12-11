@@ -1,6 +1,18 @@
-# TileTour 360 · 360° 实景选砖
+# TileTour · 3D 样板间选砖
 
-**▶ Try it: https://yzh888.github.io/tile-tour-360/** · [English](https://yzh888.github.io/tile-tour-360/?lang=en) · [中文](https://yzh888.github.io/tile-tour-360/?lang=zh)
+**▶ 3D rooms: https://yzh888.github.io/tile-tour-360/** · [English](https://yzh888.github.io/tile-tour-360/?lang=en) · [中文](https://yzh888.github.io/tile-tour-360/?lang=zh) · **Photo mode: https://yzh888.github.io/tile-tour-360/photo.html**
+
+## 3D show rooms (main page)
+
+Six true-to-size rooms modelled in three.js: modern living room, master bedroom, L-shaped kitchen, bathroom, master bathroom with a free-standing tub, and an open kitchen with island and dining table. The rooms are real geometry, so tiles meet the corners exactly and the joints line up.
+
+- Pick floor and wall tiles from the same catalogue; "as is" means bare screed or white paint. Living room and bedroom tile one feature wall (TV wall, headboard); kitchens and bathrooms tile all walls.
+- **Room size** sliders change width, depth and ceiling height.
+- **Walk-through view** (drag to look, tap the floor to walk, scroll or pinch to zoom) and **top-down view** (orbit; the near walls hide).
+- Sun through the windows with soft shadows, ambient occlusion, a real planar reflection on polished floors (blurred by finish), mirror reflections, and bump and roughness maps from each tile's joints.
+- Furniture: CC0 glTF models from Poly Haven (`tools/get_models.py`); sofa, bed, kitchen and bathroom fittings, doors and windows are built in code in `js/three3d/fixtures.js`. Rooms are plain data in `js/three3d/rooms.js`.
+
+## Photo / 360° mode (`photo.html`)
 
 Look around real rooms in 360° and swap the **floor and wall tiles** live, or upload a photo of your own room and tile that. The photo's own light and shadows stay on the new tiles, and polished tiles reflect the room.
 
@@ -33,7 +45,7 @@ The floor / wall / ceiling masks and the room outline come from SegFormer (ADE20
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000 (3D) or http://localhost:8000/photo.html.
 
 ## Credits
 
@@ -42,6 +54,8 @@ Then open http://localhost:8000.
 - Segmentation: SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights from Xenova on Hugging Face. Check the model license before commercial use.
 - Marble and stone: CC0 photographed materials from [ambientCG](https://ambientcg.com) (Marble004/009/012/014/016/022/024, Onyx015, Travertine009), tone-matched by `tools/stone_materials.py`. Terrazzo, wood and glazes are procedural.
 - Panoramas are served in 8K on desktop (4K first, 8K swapped in); masks are refined to 4K with a guided filter, plus hand-marked exclusions in `tools/mask_fix.json` (glass showers, doorways, mirrors).
+
+- 3D furniture: CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, and small props). Window view: *Charlottenbrunn Park*, Poly Haven, CC0.
 
 Tile names, sizes and the phone number in the demo are examples, not real products.
 
