@@ -2,8 +2,8 @@
 // windows, doors, skirting, and the furniture placed against its walls. Units: metres.
 // Room space: x 0..w (east), z 0..d (south), y up. Walls N (z = 0), E (x = w), S (z = d), W (x = 0).
 import * as THREE from "three";
-import { M } from "./fixtures.js?v=11";
-import * as FX from "./fixtures.js?v=11";
+import { M } from "./fixtures.js?v=15";
+import * as FX from "./fixtures.js?v=15";
 
 const T = 0.2; // wall thickness
 
@@ -117,6 +117,81 @@ function doorLeaf(o) {
 }
 
 // ------------------------------------------------------------------ build
+// ---------------------------------------------------------------- suspended ceiling
+// A plasterboard band round the room (the usual Chinese "回字形吊顶") with a hidden LED strip on a
+// lip at its inner edge washing the raised centre, and downlights in the band.
+const COVE_B = 0.4, COVE_T = 0.16;
+// a ring in plan between two insets from the room's walls, from height y0 to y1
+function ringGeo(w, d, i0, i1, y0, y1) {
+  const s = new THREE.Shape();
+  s.moveTo(i0, i0); s.lineTo(w - i0, i0); s.lineTo(w - i0, d - i0); s.lineTo(i0, d - i0); s.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(i1, i1); hole.lineTo(i1, d - i1); hole.lineTo(w - i1, d - i1); hole.lineTo(w - i1, i1); hole.closePath();
+  s.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 1 });
+  g.rotateX(Math.PI / 2); // shape y -> room z, extrusion -> down
+  g.translate(0, y1, 0);
+  return g;
+}
+let glowTex = null;
+function glowGradient() {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas");
+  c.width = 4; c.height = 128;
+  const x = c.getContext("2d"), img = x.createImageData(4, 128);
+  for (let j = 0; j < 128; j++) {
+    const v = Math.pow(1 - j / 127, 2.2) * 255;
+    for (let i = 0; i < 4; i++) img.data.set([v, v, v, 255], (j * 4 + i) * 4);
+  }
+  x.putImageData(img, 0, 0);
+  glowTex = new THREE.CanvasTexture(c);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
+// quad a-b-c-d with v = 0 along a-b (the bright edge)
+function glowQuad(a, b, c, d, mat) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = m.receiveShadow = false;
+  m.userData.fakeGlow = true;
+  m.renderOrder = 2;
+  return m;
+}
+function addCove(ceil, w, d, h, downlight) {
+  const B = COVE_B, T0 = COVE_T, yb = h - T0;
+  ceil.userData.cove = { B, yb, w, d, h };
+  const band = new THREE.Mesh(ringGeo(w, d, -0.05, B, yb, h), M.ceiling);
+  const lip = new THREE.Mesh(ringGeo(w, d, B - 0.001, B + 0.07, yb, yb + 0.035), M.ceiling);
+  const strip = new THREE.Mesh(ringGeo(w, d, B + 0.012, B + 0.03, yb + 0.035, yb + 0.042), M.strip);
+  for (const m of [band, lip]) { m.castShadow = m.receiveShadow = true; ceil.add(m); }
+  strip.castShadow = false;
+  ceil.add(strip);
+  // real-time stand-in for the light the strip throws (path tracing gets the real thing)
+  const mat = (M.coveGlow ||= new THREE.MeshBasicMaterial({
+    map: glowGradient(), color: 0xffc98a, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  const P = [[B, B], [w - B, B], [w - B, d - B], [B, d - B]];
+  const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+  for (let i = 0; i < 4; i++) {
+    const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % 4], [nx, nz] = inward[i];
+    const e = 0.003, r = 0.55, y0 = yb + 0.04;
+    // up the band's inner face
+    ceil.add(glowQuad([x0 + nx * e, y0, z0 + nz * e], [x1 + nx * e, y0, z1 + nz * e], [x1 + nx * e, h, z1 + nz * e], [x0 + nx * e, h, z0 + nz * e], mat));
+    // across the raised centre
+    const yc = h - 0.003;
+    ceil.add(glowQuad([x0, yc, z0], [x1, yc, z1], [x1 + nx * r, yc, z1 + nz * r], [x0 + nx * r, yc, z0 + nz * r], mat));
+  }
+  // downlights along the band, set in from each wall
+  const c = B / 2, y = yb - 0.002;
+  const run = (len) => { const n = Math.max(1, Math.round((len - 2 * B) / 1.25)); return Array.from({ length: n }, (_, k) => B + ((k + 0.5) / n) * (len - 2 * B)); };
+  for (const x of run(w)) { downlight(x, y, c); downlight(x, y, d - c); }
+  for (const z of run(d)) { downlight(c, y, z); downlight(w - c, y, z); }
+}
+
 // models: { id: Promise<Object3D template> } supplied by the viewer (GLTF cache)
 export function buildRoom(def, size, { wallTileMat, floorMat, getModel }) {
   const { w, d, h } = size;
@@ -176,17 +251,21 @@ export function buildRoom(def, size, { wallTileMat, floorMat, getModel }) {
   const ceil = new THREE.Mesh(cg, M.ceiling);
   ceil.receiveShadow = true;
   ceil.castShadow = true;
-  const nx = Math.max(1, Math.round(w / 1.4)), nz = Math.max(1, Math.round(d / 1.4));
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    if (def.noDownlights) break;
+  const downlight = (x, y, z) => {
     const dl = new THREE.Mesh(new THREE.CircleGeometry(0.04, 24), M.light);
     dl.rotation.x = Math.PI / 2;
-    dl.position.set(((i + 0.5) / nx) * w, h - 0.002, ((j + 0.5) / nz) * d);
+    dl.position.set(x, y, z);
+    dl.userData.downlight = true;
     ceil.add(dl);
     const rim = new THREE.Mesh(new THREE.RingGeometry(0.04, 0.05, 24), M.white);
     rim.rotation.x = Math.PI / 2;
     rim.position.copy(dl.position);
     ceil.add(rim);
+  };
+  if (def.cove) addCove(ceil, w, d, h, downlight);
+  else if (!def.noDownlights) {
+    const nx = Math.max(1, Math.round(w / 1.4)), nz = Math.max(1, Math.round(d / 1.4));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) downlight(((i + 0.5) / nx) * w, h - 0.002, ((j + 0.5) / nz) * d);
   }
   root.add(ceil);
   out.ceiling = ceil;

@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=11";
-import { HDRender } from "./hdrender.js?v=11";
-import { M } from "./fixtures.js?v=11";
-import { buildSheet } from "../tilesheet.js?v=11";
+import { buildRoom } from "./room.js?v=15";
+import { HDRender } from "./hdrender.js?v=15";
+import { M } from "./fixtures.js?v=15";
+import { buildSheet } from "../tilesheet.js?v=15";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -52,6 +52,18 @@ export class Viewer {
     this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
     this.ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: mobile ? 12 : 16 });
     this.ao.blendIntensity = 0.9;
+    // keep see-through things (glass, the cove's glow) out of the occlusion depth pass
+    this.ao._overrideVisibility = function () {
+      const cache = this._visibilityCache;
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = o.material;
+        if (o.isPoints || o.isLine || o.userData.fakeGlow || (m && !Array.isArray(m) && m.transparent && !m.depthWrite)) {
+          o.visible = false;
+          cache.push(o);
+        }
+      });
+    };
     this.composer.addPass(this.ao);
     this.composer.addPass(new OutputPass());
     this.composer.renderToScreen = false;

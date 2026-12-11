@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { M } from "./fixtures.js?v=11";
+import { M } from "./fixtures.js?v=15";
 
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
 
@@ -106,6 +106,8 @@ export class HDRender {
     // mirrors become real mirrors; ceiling lights become glowing discs
     this.mirrorMat ||= new THREE.MeshStandardMaterial({ color: 0xe8e8e8, metalness: 1, roughness: 0.02 });
     this.glowMat ||= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d8, emissiveIntensity: 2 });
+    // the LED strip glows on its own; brighter makes the whole picture noisy (it is too small to aim rays at)
+    this.stripMat ||= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd6a0, emissiveIntensity: 15 });
     // the path tracer (0.0.24) numbers materials per mesh, so a mesh with several materials
     // (the walls: face, edges, back) shifts every material after it; split those meshes up
     const multi = [];
@@ -115,6 +117,8 @@ export class HDRender {
       if (!o.isMesh || Array.isArray(o.material)) return;
       if (o.isReflector || o.material?.isShaderMaterial) this.set(o, "material", this.mirrorMat);
       else if (o.material === M.light) this.set(o, "material", this.glowMat);
+      else if (o.material === M.strip) this.set(o, "material", this.stripMat);
+      else if (o.userData.fakeGlow) this.set(o, "visible", false);
       // the window panes are nearly invisible anyway, and would block the sun and sky
       else if (o.material === M.windowGlass) this.set(o, "visible", false);
     });

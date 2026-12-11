@@ -9,7 +9,7 @@ export const GROUPS3D = [
 
 export const ROOMS3D = [
   {
-    id: "living", group: "living",
+    id: "living", cove: true, group: "living",
     title: { zh: "现代客厅", en: "Modern living room" }, style: { zh: "电视背景墙", en: "TV feature wall" },
     size: { w: 5.4, d: 4.4, h: 2.9 }, limits: { w: [3.6, 8], d: [3.2, 7], h: [2.6, 3.6] },
     openings: [
@@ -38,7 +38,7 @@ export const ROOMS3D = [
     ],
   },
   {
-    id: "bedroom", group: "bed",
+    id: "bedroom", cove: true, group: "bed",
     title: { zh: "主卧", en: "Master bedroom" }, style: { zh: "床头背景墙", en: "Headboard feature wall" },
     size: { w: 4.2, d: 4.0, h: 2.8 }, limits: { w: [3.0, 6], d: [3.0, 6], h: [2.5, 3.4] },
     openings: [
@@ -133,7 +133,7 @@ export const ROOMS3D = [
     ],
   },
   {
-    id: "openkitchen", group: "kitchen",
+    id: "openkitchen", cove: true, group: "kitchen",
     title: { zh: "餐厨一体", en: "Open kitchen & dining" }, style: { zh: "中岛 + 餐桌", en: "Island and dining table" },
     size: { w: 5.6, d: 4.2, h: 2.8 }, limits: { w: [4.2, 8], d: [3.4, 6], h: [2.5, 3.4] },
     openings: [

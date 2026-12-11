@@ -59,6 +59,7 @@ export const M = {
   door: new THREE.MeshStandardMaterial({ color: 0xece9e3, roughness: 0.4 }),
   screen: new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: 0.08, clearcoat: 1 }),
   light: new THREE.MeshBasicMaterial({ color: 0xfff3dc }),
+  strip: new THREE.MeshBasicMaterial({ color: 0xffe2b8 }),
   rubber: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 }),
 };
 export const lacquer = (hex, rough = 0.38) => new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, clearcoat: 0.3, clearcoatRoughness: 0.3 });
