@@ -34,6 +34,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tools { position: fixed; top: 14px; right: 14px; display: flex; gap: 8px; }
 .tools button { width: 40px; height: 40px; border-radius: 50%; font-size: 17px; display: grid; place-items: center; }
 .tools button.on { background: var(--accent); color: #1b1712; border-color: transparent; }
+.tools button.lang { width: auto; min-width: 40px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 
 /* scene bar */
 .scenes { position: fixed; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translateX(-50%);
@@ -45,7 +46,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* tile panel */
 .tiles { position: fixed; right: 14px; top: 70px; width: 248px; border-radius: var(--radius); padding: 12px; }
-.tiles-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 650; }
+.tiles-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 650; white-space: nowrap; }
 .ghost { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
 .ghost:active, .ghost.held { background: var(--accent); color: #1b1712; }
 .tile-list { display: flex; flex-direction: column; gap: 6px; }
@@ -101,13 +102,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .brand { top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; }
   .tools { top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; }
   .tools button { width: 36px; height: 36px; }
+  .tools button.lang { width: auto; min-width: 36px; padding: 0 10px; }
   .tiles { left: 10px; right: 10px; top: auto; bottom: calc(72px + var(--safe-b)); width: auto; padding: 10px; }
   .tile-list { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .tile-list::-webkit-scrollbar { display: none; }
   .tile { flex-direction: column; flex: none; width: 72px; gap: 4px; text-align: center; padding: 5px 3px; }
   .tile .sw { width: 46px; height: 46px; }
-  .tile .nm { font-size: 12px; white-space: nowrap; }
+  .tile .nm { font-size: 11.5px; line-height: 1.2; white-space: normal; }
   .tile .sp { display: none; }
   .tiles-head { margin-bottom: 8px; }
   .shop { font-size: 13px; }
+  /* leave room for the four tool buttons on the right */
+  .brand { max-width: calc(100% - 206px); padding-right: 12px; }
+  .brand > div { min-width: 0; }
+  .tagline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scenes { max-width: calc(100% - 16px); gap: 2px; padding: 5px; }
+  .scenes button { gap: 6px; padding: 4px 10px 4px 4px; font-size: 13px; }
+  .scenes button .thumb { width: 26px; height: 26px; }
 }

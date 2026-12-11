@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { SHOP, TILES, SCENES, START } from "./scenes.js";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -170,15 +171,15 @@ function stepTileAnim(now) {
 function renderTileList() {
   const list = $("tileList");
   list.innerHTML = "";
-  for (const t of TILES) {
+  for (const tl of TILES) {
     const b = document.createElement("button");
-    b.className = "tile" + (t.id === tileState.current ? " active" : "");
-    const sw = t.tex ? `url(${t.tex})` : `url(${SCENES[current].pano})`;
-    const pos = t.tex ? "center" : "62% 88%";
-    const size = t.tex ? "cover" : "600% 300%";
+    b.className = "tile" + (tl.id === tileState.current ? " active" : "");
+    const sw = tl.tex ? `url(${tl.tex})` : `url(${SCENES[current].pano})`;
+    const pos = tl.tex ? "center" : "62% 88%";
+    const size = tl.tex ? "cover" : "600% 300%";
     b.innerHTML = `<span class="sw" style="background-image:${sw};background-position:${pos};background-size:${size}"></span>
-      <span><div class="nm">${t.name}</div><div class="sp">${[t.spec, t.finish].filter(Boolean).join(" · ")}</div></span>`;
-    b.onclick = () => chooseTile(t.id);
+      <span><div class="nm">${L(tl.name)}</div><div class="sp">${L(tl.spec)}</div></span>`;
+    b.onclick = () => chooseTile(tl.id);
     list.appendChild(b);
   }
   $("btnAskTile").hidden = tileState.current === "original";
@@ -196,7 +197,7 @@ function buildHotspots(sc) {
     const el = document.createElement("button");
     el.className = "hs " + h.type;
     const icon = h.type === "go" ? "➜" : h.type === "tiles" ? "◩" : "i";
-    const label = h.label || h.title;
+    const label = L(h.label || h.title);
     el.innerHTML = `<span class="dot">${icon}</span><span class="lbl">${label}</span>`;
     el.onclick = (e) => { e.stopPropagation(); onHotspot(h); };
     root.appendChild(el);
@@ -246,7 +247,7 @@ async function loadScene(id) {
   buildHotspots(sc);
   $("tilePanel").hidden = !sc.floor;
   if (sc.floor) renderTileList();
-  $("sceneTitle").textContent = sc.title;
+  $("sceneTitle").textContent = L(sc.title);
   document.querySelectorAll(".scenes button").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   history.replaceState(null, "", `#${id}`);
 }
@@ -292,16 +293,18 @@ function tween(ms, fn) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- info card & contact ----------
+let infoShown = null;
 function showInfo(h) {
-  $("infoTitle").textContent = h.title;
-  $("infoSpec").textContent = h.spec || "";
-  $("infoText").textContent = h.text || "";
+  infoShown = h;
+  $("infoTitle").textContent = L(h.title);
+  $("infoSpec").textContent = L(h.spec);
+  $("infoText").textContent = L(h.text);
   $("infoCard").hidden = false;
 }
-function hideInfo() { $("infoCard").hidden = true; }
+function hideInfo() { $("infoCard").hidden = true; infoShown = null; }
 $("infoClose").onclick = hideInfo;
-$("infoAsk").onclick = () => toast(SHOP.contact, 4000);
-$("btnAskTile").onclick = () => toast(SHOP.contact, 4000);
+$("infoAsk").onclick = () => toast(L(SHOP.contact), 4000);
+$("btnAskTile").onclick = () => toast(L(SHOP.contact), 4000);
 
 let toastTimer;
 function toast(msg, ms = 2200) {
@@ -388,11 +391,11 @@ $("btnGyro").onclick = async () => {
     if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
       if ((await DeviceOrientationEvent.requestPermission()) !== "granted") throw new Error("denied");
     }
-  } catch { toast("没有获得陀螺仪权限"); return; }
+  } catch { toast(t("gyroDenied")); return; }
   gyro = { base: null };
   addEventListener("deviceorientation", onOrient);
   $("btnGyro").classList.add("on");
-  setTimeout(() => { if (gyro && !gyro.base) toast("这台设备没有陀螺仪，拖动屏幕也能看"); }, 1500);
+  setTimeout(() => { if (gyro && !gyro.base) toast(t("gyroNone")); }, 1500);
 };
 function onOrient(e) {
   if (e.alpha == null) return;
@@ -408,20 +411,37 @@ function onOrient(e) {
 // ---------- fullscreen ----------
 $("btnFull").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen?.().catch(() => toast("这个浏览器不支持全屏"));
+  else document.documentElement.requestFullscreen?.().catch(() => toast(t("noFull")));
 };
 
 // ---------- scene bar ----------
 function buildSceneBar() {
   const bar = $("sceneBar");
+  bar.innerHTML = "";
   for (const [id, sc] of Object.entries(SCENES)) {
     const b = document.createElement("button");
     b.dataset.id = id;
-    b.innerHTML = `<span class="thumb" style="background-image:url(${sc.pano})"></span>${sc.title}`;
+    b.classList.toggle("active", id === current);
+    b.innerHTML = `<span class="thumb" style="background-image:url(${sc.pano})"></span>${L(sc.title)}`;
     b.onclick = () => goTo(id);
     bar.appendChild(b);
   }
 }
+
+// ---------- language ----------
+function applyLang() {
+  applyStatic();
+  $("btnLang").textContent = lang === "zh" ? "EN" : "中";
+  $("tagline").textContent = L(SHOP.tagline);
+  buildSceneBar();
+  if (!current) return;
+  const sc = SCENES[current];
+  $("sceneTitle").textContent = L(sc.title);
+  buildHotspots(sc);
+  if (sc.floor) renderTileList();
+  if (infoShown) showInfo(infoShown);
+}
+$("btnLang").onclick = () => { setLang(lang === "zh" ? "en" : "zh"); applyLang(); };
 
 // ---------- loop ----------
 function frame(now) {
@@ -440,8 +460,7 @@ function frame(now) {
 
 // ---------- boot ----------
 $("shopName").textContent = SHOP.name;
-$("tagline").textContent = SHOP.tagline;
-buildSceneBar();
+applyLang();
 const first = SCENES[location.hash.slice(1)] ? location.hash.slice(1) : START;
 loadScene(first)
   .then(() => {
@@ -452,7 +471,7 @@ loadScene(first)
     Object.values(SCENES).forEach((s) => { tex(s.pano); if (s.floor) tex(s.floor.mask); });
     TILES.forEach((t) => t.tex && tex(t.tex, { mips: true }));
   })
-  .catch((err) => { $("loadText").textContent = "加载失败，请刷新重试"; console.error(err); });
+  .catch((err) => { $("loadText").textContent = t("loadFail"); console.error(err); });
 
 // handy from the browser console when placing hotspots: tileTour.view
 window.tileTour = { view, goTo, chooseTile };

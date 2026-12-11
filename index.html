@@ -6,7 +6,7 @@
   <title>TileTour 360 · 360° 实景选砖</title>
   <meta name="description" content="Walk through real rooms in 360° and swap the floor tiles live. 360° 实景漫游，一键换地砖。" />
   <meta property="og:title" content="TileTour 360 · 360° 实景选砖" />
-  <meta property="og:description" content="拖动看全屋，点一下换地砖。" />
+  <meta property="og:description" content="拖动看全屋，点一下换地砖。Drag to look around, tap to swap the floor." />
   <meta name="theme-color" content="#111214" />
   <link rel="stylesheet" href="css/style.css" />
   <script type="importmap">
@@ -27,35 +27,36 @@
   </header>
 
   <div class="tools">
-    <button id="btnGyro" title="陀螺仪：转动手机看四周" aria-label="陀螺仪">⟲</button>
-    <button id="btnSpin" title="自动旋转" aria-label="自动旋转">◎</button>
-    <button id="btnFull" title="全屏" aria-label="全屏">⛶</button>
+    <button id="btnLang" class="lang" data-i18n-title="lang"></button>
+    <button id="btnGyro" data-i18n-title="gyro">⟲</button>
+    <button id="btnSpin" data-i18n-title="spin">◎</button>
+    <button id="btnFull" data-i18n-title="full">⛶</button>
   </div>
 
   <nav class="scenes" id="sceneBar"></nav>
 
   <aside class="tiles" id="tilePanel" hidden>
     <div class="tiles-head">
-      <span>换地砖</span>
+      <span data-i18n="tilesHead"></span>
       <span class="head-btns">
-        <button class="ghost" id="btnCompare">按住看原图</button>
-        <button class="cta small" id="btnAskTile">咨询</button>
+        <button class="ghost" id="btnCompare" data-i18n="compare"></button>
+        <button class="cta small" id="btnAskTile" data-i18n="ask"></button>
       </span>
     </div>
     <div class="tile-list" id="tileList"></div>
   </aside>
 
   <div class="card" id="infoCard" hidden>
-    <button class="close" id="infoClose" aria-label="关闭">×</button>
+    <button class="close" id="infoClose" data-i18n-title="close">×</button>
     <div class="card-title" id="infoTitle"></div>
     <div class="card-spec" id="infoSpec"></div>
     <p class="card-text" id="infoText"></p>
-    <button class="cta" id="infoAsk">咨询这款</button>
+    <button class="cta" id="infoAsk" data-i18n="askThis"></button>
   </div>
 
   <div class="toast" id="toast"></div>
-  <div class="hint" id="hint">拖动屏幕看四周 · 双指或滚轮缩放</div>
-  <div class="loader" id="loader"><div class="ring"></div><div id="loadText">加载实景…</div></div>
+  <div class="hint" id="hint" data-i18n="hint"></div>
+  <div class="loader" id="loader"><div class="ring"></div><div id="loadText" data-i18n="loading"></div></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

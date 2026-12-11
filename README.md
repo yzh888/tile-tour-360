@@ -8,9 +8,10 @@ It is one static page (Three.js + a custom shader), so it opens straight from a 
 
 - **360° rooms.** Drag (or turn your phone with the gyroscope on) to look around; pinch or scroll to zoom.
 - **Room to room.** Hotspots on the doors move you between the living room, bedroom and bathroom with a short walk-in transition.
-- **Swap the floor.** In the living room, pick a tile and it is laid across the real floor in perspective, at its real size. Hold **按住看原图** to compare with the original floor.
+- **Swap the floor.** In the living room, pick a tile and it is laid across the real floor in perspective, at its real size. Hold **按住看原图 / Hold: before** to compare with the original floor.
 - **Product cards.** Tap an ⓘ on a wall or floor to see the tile's name, size, finish and a contact button.
 - **Phone first.** Bottom-sheet tile picker, safe-area aware, works in mobile browsers and WeChat.
+- **中文 / English.** The EN / 中 button switches every label, tile and product card. It follows the browser language on first visit; add `?lang=en` or `?lang=zh` to a link to force one.
 
 ## How the tile swap works
 
