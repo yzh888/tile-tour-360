@@ -1,65 +1,127 @@
 # TileTour · 3D 样板间选砖
 
-**▶ 3D rooms: https://yzh888.github.io/tile-tour-360/** · [English](https://yzh888.github.io/tile-tour-360/?lang=en) · [中文](https://yzh888.github.io/tile-tour-360/?lang=zh) · **Photo mode: https://yzh888.github.io/tile-tour-360/photo.html**
+Pick floor and wall tiles in true-to-size 3D show rooms, or in a photo of your own room. It was built for a family tile shop: one static web page that opens from a WeChat link or a QR code, made for phones, in Chinese and English. Photos are processed on the device and never uploaded.
 
-## 3D show rooms (main page)
+<p align="center">
+  <a href="https://yzh888.github.io/tile-tour-360/"><img alt="Open it in your browser" src="https://img.shields.io/badge/%E2%96%B6%20Open%20now%20%C2%B7%20%E7%AB%8B%E5%8D%B3%E4%BD%93%E9%AA%8C-yzh888.github.io%2Ftile--tour--360-cdac72?style=for-the-badge&labelColor=0e0d0b"></a>
+</p>
 
-Six true-to-size rooms modelled in three.js: modern living room, master bedroom, L-shaped kitchen, bathroom, master bathroom with a free-standing tub, and an open kitchen with island and dining table. The rooms are real geometry, so tiles meet the corners exactly and the joints line up.
+<p align="center">
+  <a href="https://yzh888.github.io/tile-tour-360/">3D show rooms</a> ·
+  <a href="https://yzh888.github.io/tile-tour-360/photo.html">Photo mode</a> ·
+  <a href="https://yzh888.github.io/tile-tour-360/?lang=en">English UI</a> ·
+  <a href="#中文说明">中文说明</a>
+</p>
 
-- Pick floor and wall tiles from the same catalogue; "as is" means bare screed or white paint. Living room and bedroom tile one feature wall (TV wall, headboard); kitchens and bathrooms tile all walls.
-- **Room size** sliders change width, depth and ceiling height.
-- **Walk-through view** (drag to look, tap the floor to walk, scroll or pinch to zoom) and **top-down view** (orbit; the near walls hide).
-- Sun through the windows with soft shadows, ambient occlusion, a real planar reflection on polished floors (blurred by finish), mirror reflections, and bump and roughness maps from each tile's joints.
-- HD render (sparkle button): the current view is path traced in the browser with [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT) and three-mesh-bvh, lit by the park HDRI through the windows and denoised as it converges (`js/three3d/hdrender.js`). Moving the camera or changing a tile returns to the real-time view.
-- Furniture: CC0 glTF models from Poly Haven (`tools/get_models.py`); sofa, bed, kitchen and bathroom fittings, doors and windows, and the soft furnishing (patterned wool rugs, cushions, a draped throw, coffee-table books, framed prints, layered curtains, a floor lamp, a bed bench, planters) are built in code in `js/three3d/fixtures.js`. Rooms are plain data in `js/three3d/rooms.js`.
+No install and no sign-up. Open the link on a phone or a computer and it runs.
 
-## Photo / 360° mode (`photo.html`)
+| HD render (path traced in the browser) | Real-time view |
+| :---: | :---: |
+| ![Living room, path traced](docs/hd.jpg) | ![Living room with a black-and-gold feature wall](docs/living.jpg) |
 
-Look around real rooms in 360° and swap the **floor and wall tiles** live, or upload a photo of your own room and tile that. The photo's own light and shadows stay on the new tiles, and polished tiles reflect the room.
+| On a phone | Choose which walls get tiles | Your own room photo |
+| :---: | :---: | :---: |
+| ![3D living room on a phone](docs/phone-3d.jpg) | ![All four walls tiled](docs/phone-walls.jpg) | ![An uploaded photo with new wall tiles](docs/phone-photo.jpg) |
 
-It is one static page (Three.js + a custom shader), so it opens straight from a link or a QR code, including inside WeChat.
+## Features
 
-## What it does
+### 3D show rooms (`index.html`)
 
-- **11 show rooms** in five groups (living rooms, bedrooms, bathrooms, halls, bare shell). Drag or use the gyroscope to look around; pinch or scroll to zoom.
-- **Floor and wall tiles.** Switch the tab and pick a tile: it is laid in perspective, at its real size, following the room's walls and corners. Grid, staggered and 45° diagonal layouts; matte, satin, polished and glossy finishes (polished floors mirror the room).
-- **Your own room.** Upload a normal photo or a 360° panorama. The page finds the floor, walls and ceiling with an AI model that runs in the browser (the photo never leaves the device), then you can tile it. An adjust panel sets camera tilt and room scale, and a brush fixes areas the model got wrong.
-- **Your own tiles.** Photograph a tile, choose its size, finish, layout and grout colour, and it joins the catalogue (kept in this browser).
-- **Hold to compare**, **save the result** as an image with the tile names, and an enquiry button.
-- **中文 / English** everywhere: the EN / 中 button switches every label. `?lang=en` or `?lang=zh` forces one.
+- **Six rooms modelled in three.js:** a modern living room, a master bedroom, an L-shaped kitchen, a bathroom, a master bathroom with a free-standing tub, and an open kitchen with an island. The rooms are real geometry, so tiles meet the corners exactly and the joints line up.
+- **Floor and wall tiles** from one catalogue, laid at their real size: grid, staggered and 45° diagonal layouts, matte to polished finishes. Polished floors reflect the room.
+- **Choose the walls.** Use *Feature wall only* or *All four walls*, or tap any wall in the room to tile it or take the tiles off.
+- **Room size** sliders for width, depth and ceiling height.
+- **Walk-through and top-down views.** Drag to look around and tap the floor to walk there. The top-down view orbits the whole room and hides the near walls.
+- **HD render.** One tap path traces the current view in the browser, with sunlight through the windows, soft shadows and a denoiser.
+- **Furnished like a real show flat:** sofa, beds, kitchen and bathroom fittings, plus rugs, cushions, a draped throw, books, framed prints, layered curtains, lamps and plants.
 
-## How it works
+| Top-down view |
+| :---: |
+| ![Open kitchen seen from above](docs/topdown.jpg) |
 
-Each screen pixel is a view direction. Floor pixels are intersected with a plane at the camera height; wall pixels are looked up in a 1D table that gives, for each compass direction, the distance to the wall and the position along it, so wall tiles wrap around corners. Tiles are sampled at those metre coordinates, multiplied by the surface's original (blurred) brightness.
+### Photo mode (`photo.html`)
 
-The floor / wall / ceiling masks and the room outline come from SegFormer (ADE20K). For the show rooms they were computed offline with `tools/precompute.mjs` (B5 model); uploads use a 29 MB B2 model in the browser via transformers.js. The wall outline is fitted from where the floor and ceiling meet the walls, snapped to right angles.
+- **Your own room.** Upload a normal photo or a 360° panorama. An AI model running in the browser finds the floor, walls and ceiling, and the page works out the camera angle from the room's straight lines. New tiles keep the photo's own light and shadow.
+- **Fix what the model got wrong.** After each upload a prompt offers *Fix by hand*. Tap to select a whole area, drag to paint, or outline an area corner by corner. This is useful for a wardrobe or door the same colour as the wall.
+- **11 real 360° show rooms** to look around, with the gyroscope on phones.
+- **Your own tiles.** Photograph a tile and set its size, finish, layout and grout colour, and it joins the catalogue (kept in this browser).
+- **Hold to compare** with the original, **save the result** as an image with the tile names, and an enquiry button.
 
-## Add rooms or tiles
+### Everywhere
 
-- Rooms: put a 2:1 equirectangular JPG in a folder and run `cd tools && npm install && node precompute.mjs <folder> <id>`, then add it to `ROOMS` in `js/catalog.js` and run `python tools/room_thumbs.py`.
-- Tiles: add to `TILES` in `js/catalog.js` (a material image from `materials/`, a size in mm, finish and layout). Marble materials are procedural, from `tools/gen_materials.py`.
-- Shop name, tagline and contact line are at the top of `js/catalog.js`.
+- **Phone first.** The view drops to a lighter, adaptive-resolution mode while you drag and sharpens as soon as you stop, so it stays smooth on ordinary phones.
+- **Opens in mainland China.** Every library is served from this repo (`vendor/`), with no CDN.
+- **中文 / English.** The EN / 中 button switches every label. `?lang=en` or `?lang=zh` forces one.
 
 ## Run locally
 
-```
+There is no build step. Any static server works:
+
+```bash
+git clone https://github.com/yzh888/tile-tour-360.git
+cd tile-tour-360
 python -m http.server 8000
+# 3D rooms:   http://localhost:8000
+# photo mode: http://localhost:8000/photo.html
 ```
 
-Then open http://localhost:8000 (3D) or http://localhost:8000/photo.html.
+## Deploy your own copy
+
+Fork the repo, then go to **Settings → Pages → Deploy from a branch → `main` / root**.
+
+The shop name, tagline and contact line are at the top of `js/catalog.js`. Tiles are in `TILES` in the same file: a material image from `materials/`, a size in mm, a finish and a layout.
+
+## How it works
+
+**3D rooms.** `js/three3d/rooms.js` describes each room as plain data (size, doors and windows, furniture against which wall). `room.js` builds the walls with openings, `fixtures.js` builds the procedural furniture and soft furnishing, and `viewer.js` renders with three.js. The tile maps are generated per tile with joints and relief, which drive bump and roughness. Rendering uses ambient occlusion (GTAO), sun shadows and a planar floor reflection, accumulated over a few jittered frames when the view stops. HD mode (`hdrender.js`) hands the scene to [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer).
+
+**Photo mode.** SegFormer-B2 (ADE20K) runs in the browser through transformers.js and labels floor, wall and ceiling. Its answer is then decided region by region: the photo is cut into colour regions that cannot cross long straight edges (`js/analyze.js`), so a door or wardrobe is judged as a whole instead of breaking into blobs. Straight lines also give the camera tilt, roll and the wall directions through their vanishing points (`js/lines.js`), and the lens comes from the photo's EXIF data. In the shader, each pixel becomes a view ray: floor pixels hit a plane at camera height, and wall pixels look up the distance to the wall outline. Tiles are drawn at those real-world coordinates and multiplied by the photo's own shading.
+
+| Folder / file | What it holds |
+| --- | --- |
+| `index.html`, `js/app3d.js`, `js/three3d/` | 3D show rooms |
+| `photo.html`, `js/app.js`, `js/analyze.js`, `js/lines.js`, `js/segment.js` | Photo and 360° mode |
+| `js/catalog.js`, `js/tilesheet.js`, `materials/` | Tile catalogue and tile textures |
+| `js/i18n.js` | Chinese / English strings |
+| `models/`, `models3d/`, `panos/` | Segmentation model, furniture, 360° rooms |
+| `vendor/` | three.js, three-mesh-bvh, three-gpu-pathtracer, transformers.js |
+| `tools/` | Offline scripts: room masks, model downloads, materials |
 
 ## Credits
 
-- Panoramas: CC0 from [Poly Haven](https://polyhaven.com) (Lebombo, Relax Inn Seaview Suite, Modern Bathroom, Cayley Interior, Brown Photostudio 04, Kiara Interior, Hotel Room, En Suite, Entrance Hall, Photo Studio London Hall, Small Empty House).
-- Checker floor texture: *Floor Tiles 06* by Rob Tuytel, CC0, Poly Haven.
-- Segmentation: SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights from Xenova on Hugging Face. Check the model license before commercial use.
-- Marble and stone: CC0 photographed materials from [ambientCG](https://ambientcg.com) (Marble004/009/012/014/016/022/024, Onyx015, Travertine009), tone-matched by `tools/stone_materials.py`. Terrazzo, wood and glazes are procedural.
-- Panoramas are served in 8K on desktop (4K first, 8K swapped in); masks are refined to 4K with a guided filter, plus hand-marked exclusions in `tools/mask_fix.json` (glass showers, doorways, mirrors).
-
-- 3D furniture: CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, Pachira Aquatica 01, Book Encyclopedia Set 01, Tea Set 01, and small props). Window view: *Charlottenbrunn Park*, Poly Haven, CC0.
+- **Libraries** (in `vendor/`): [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), [transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) with ONNX Runtime Web (MIT).
+- **Segmentation:** SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights by Xenova on Hugging Face. Check the model licence before any commercial use.
+- **3D furniture:** CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, Pachira Aquatica 01, Book Encyclopedia Set 01, Tea Set 01, and small props). The window view is *Charlottenbrunn Park* from Poly Haven (CC0).
+- **Panoramas:** CC0 from Poly Haven (Lebombo, Relax Inn Seaview Suite, Modern Bathroom, Cayley Interior, Brown Photostudio 04, Kiara Interior, Hotel Room, En Suite, Entrance Hall, Photo Studio London Hall, Small Empty House).
+- **Stone:** CC0 photographed materials from [ambientCG](https://ambientcg.com) (Marble004/009/012/014/016/022/024, Onyx015, Travertine009). *Floor Tiles 06* is by Rob Tuytel (CC0, Poly Haven). Terrazzo, wood and glazes are procedural.
 
 Tile names, sizes and the phone number in the demo are examples, not real products.
 
 ## License
 
-Code: MIT. Panoramas and textures: CC0 (see credits).
+Code: [MIT](LICENSE). Panoramas, models and textures: CC0 (see the credits). The libraries in `vendor/` keep their own licences, included next to them.
+
+---
+
+## 中文说明
+
+一个给自家瓷砖店用的选砖网页。可以在按真实尺寸搭好的 3D 样板间里换地砖、墙砖，也可以上传一张自己家的照片，直接在照片上换砖。微信里点开链接就能用，手机优先，中英文都有。**照片只在你自己的手机里处理，不会上传到任何地方。**
+
+**▶ [点这里直接打开 → yzh888.github.io/tile-tour-360](https://yzh888.github.io/tile-tour-360/)**（不用安装、不用注册）
+
+### 能做什么
+
+- **6 个 3D 样板间：** 客厅、主卧、L 形厨房、卫生间、带独立浴缸的主卫、带岛台的开放式厨房。房间是真的 3D 模型，砖缝对得齐，墙角也严丝合缝。
+- **地砖、墙砖随便换：** 按真实尺寸铺，支持直铺、工字铺、45° 斜铺，从哑光到抛光都有，抛光地砖能倒映出房间。
+- **想铺哪面墙自己选：** 可以"只铺背景墙"或"四面墙都铺"，也可以直接点房间里的某一面墙，单独铺上或取消。
+- **改房间尺寸、俯视全屋、走进去看：** 拖动看四周，点地板就走过去；俯视模式能转着看整间房。
+- **高清渲染：** 停在一个角度点"高清"，几十秒就能算出接近效果图的画面。
+- **照片换砖：** 上传自家照片，AI 自动认出地面、墙面，新砖保留照片原来的光影。认得不准时，识别完会弹出"手动修正"，点一下、拖一下、或者沿着墙角框一圈就能改好。
+- **11 个 360° 实景样板间**，手机上可以用陀螺仪转着看。
+- **国内能打开：** 所有程序都放在本仓库里，不依赖国外的 CDN。
+
+### 自己部署一份
+
+Fork 这个仓库，进入 **Settings → Pages**，选 `main` 分支的根目录。店名、标语、联系方式在 `js/catalog.js` 最上面，瓷砖目录也在这个文件里。
+
+觉得有用的话，欢迎点个 ⭐。

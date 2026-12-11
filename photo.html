@@ -8,7 +8,7 @@
   <meta property="og:title" content="TileTour 360 · 臻选瓷砖 实景铺贴" />
   <meta property="og:description" content="逛实景样板间，或上传自家照片，地面墙面一键换砖。See tiles laid in real rooms, or in a photo of your own." />
   <meta name="theme-color" content="#0e0d0b" />
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=20" />
   <script type="importmap">
     { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
   </script>
@@ -148,12 +148,16 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="fix-nudge" id="fixNudge" hidden>
+    <button class="go" id="fixNudgeGo"><span data-i18n="nudge"></span><b data-i18n="nudgeGo"></b></button>
+    <button class="x" id="fixNudgeX" aria-label="close">&times;</button>
+  </div>
   <div class="hint" id="hint"></div>
   <div class="loader" id="loader"><div class="mono big">砖</div><div class="ring"></div><div data-i18n="loading"></div></div>
 
   <input type="file" id="fileRoom" accept="image/*" hidden />
   <input type="file" id="fileTile" accept="image/*" hidden />
 
-  <script type="module" src="js/app.js?v=19"></script>
+  <script type="module" src="js/app.js?v=20"></script>
 </body>
 </html>

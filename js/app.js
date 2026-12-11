@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=19";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=19";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=19";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=19";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=20";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=20";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=20";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=20";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -281,6 +281,7 @@ let room = null; // { kind: "pano"|"photo", def?, ... }
 let photo = null; // uploaded photo state
 
 async function loadDemoRoom(id) {
+  hideNudge();
   const def = ROOMS.find((r) => r.id === id) || ROOMS[0];
   const [img, maskImg, info] = await Promise.all([loadImage(def.pano), loadImage(def.mask), fetch(def.room).then((r) => r.json())]);
   const blurCv = smallCanvas(img, 1024, 512);
@@ -395,7 +396,7 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=19"), import("./lines.js?v=19")]);
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=20"), import("./lines.js?v=20")]);
     const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);
@@ -445,6 +446,7 @@ function usePhoto(res) {
   $("btnAdjust").hidden = res.isPano;
   const hasF = rm.labels.some((v) => v === G.FLOOR), hasW = rm.labels.some((v) => v === G.WALL);
   if (!hasF && !hasW) toast(t("nothingFound"), 5000);
+  if (!res.isPano) showNudge();
   // start with something on the floor so the effect is obvious
   if (SURF.floor.cur === "original" && hasF) chooseTile("floor", "calacatta");
   history.replaceState(null, "", location.search || location.pathname);
@@ -480,6 +482,22 @@ function updateAdjustLabels() {
 }
 $("btnAdjust").onclick = () => ($("adjustPanel").hidden ? openAdjust() : closeAdjust());
 $("adjustDone").onclick = () => closeAdjust();
+// after an upload: offer the fix tools straight away (hidden for 15 s, or once used)
+function showNudge() {
+  $("fixNudge").hidden = false;
+  clearTimeout(showNudge.timer);
+  showNudge.timer = setTimeout(hideNudge, 15000);
+}
+function hideNudge() { $("fixNudge").hidden = true; }
+$("fixNudgeX").onclick = hideNudge;
+$("fixNudgeGo").onclick = () => {
+  hideNudge();
+  openAdjust();
+  setFix(true);
+  // start on the eraser and the outline tool: the usual problem is a wardrobe or door taken for wall
+  document.querySelector('[data-brush="0"]')?.click();
+  setPolyMode(true);
+};
 function closeAdjust() { $("adjustPanel").hidden = true; setFix(false); }
 let geoTimer;
 $("tiltRange").oninput = () => {

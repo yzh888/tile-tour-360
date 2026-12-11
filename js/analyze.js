@@ -7,7 +7,7 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
-import { lineSegments, cameraFromLines } from "./lines.js?v=19";
+import { lineSegments, cameraFromLines } from "./lines.js?v=20";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
