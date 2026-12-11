@@ -4,7 +4,7 @@
 import {
   toPixelValues, groupProbs, labelsFromProbs, labelsByRegion, panoViewSpecs, renderPanoView, createPanoAccumulator,
   buildRoom, photoCamera,
-} from "./analyze.js?v=17";
+} from "./analyze.js?v=18";
 
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 const S = 512;

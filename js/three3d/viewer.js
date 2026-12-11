@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=17";
-import { HDRender } from "./hdrender.js?v=17";
-import { M } from "./fixtures.js?v=17";
-import { buildSheet } from "../tilesheet.js?v=17";
+import { buildRoom } from "./room.js?v=18";
+import { HDRender } from "./hdrender.js?v=18";
+import { M } from "./fixtures.js?v=18";
+import { buildSheet } from "../tilesheet.js?v=18";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;

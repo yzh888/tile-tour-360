@@ -7,7 +7,7 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
-import { lineSegments, cameraFromLines } from "./lines.js?v=17";
+import { lineSegments, cameraFromLines } from "./lines.js?v=18";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
@@ -96,7 +96,7 @@ export function labelsFromProbs(probs, L, w, h) {
 
 // Graph-based segmentation (Felzenszwalb & Huttenlocher 2004): the photo cut into regions of like colour
 // whose borders follow its real edges. Returns each pixel's region id.
-export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h) / 4000) } = {}) {
+export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h) / 4000), barrier = null } = {}) {
   const n = w * h, R = new Float32Array(n), Gc = new Float32Array(n), B = new Float32Array(n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let r = 0, g = 0, b = 0, c = 0;
@@ -110,9 +110,12 @@ export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h
     R[i] = r / c; Gc[i] = g / c; B[i] = b / c;
   }
   // edges to the right and below, bucket-sorted by colour distance
-  const NB = 443, cnt = new Int32Array(NB + 1), ea = new Int32Array(2 * n), eb = new Int32Array(2 * n), ew = new Uint16Array(2 * n);
+  const nbar = barrier ? barrier.reduce((c, v) => c + v, 0) : 0, E = 2 * n + 4 * nbar;
+  const NB = 443, cnt = new Int32Array(NB + 1), ea = new Int32Array(E), eb = new Int32Array(E), ew = new Uint16Array(E);
   let m = 0;
   const add = (i, j) => {
+    // never merge across a straight edge (a door frame, a cabinet side), however alike the colours
+    if (barrier && (barrier[i] || barrier[j])) return;
     const d = Math.round(Math.hypot(R[i] - R[j], Gc[i] - Gc[j], B[i] - B[j]));
     ea[m] = i; eb[m] = j; ew[m] = d; cnt[d + 1]++; m++;
   };
@@ -122,8 +125,18 @@ export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h
     if (y < h - 1) add(i, i + w);
   }
   for (let d = 1; d <= NB; d++) cnt[d] += cnt[d - 1];
-  const order = new Int32Array(m);
-  for (let e = 0; e < m; e++) order[cnt[ew[e]]++] = e;
+  // barrier pixels join a neighbour in the speck pass: give them edges there only
+  const mainM = m;
+  if (barrier) for (let i = 0; i < n; i++) {
+    if (!barrier[i]) continue;
+    const x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (j < 0 || j >= n) continue;
+      ea[m] = i; eb[m] = j; ew[m] = 0; m++;
+    }
+  }
+  const order = new Int32Array(mainM);
+  for (let e = 0; e < mainM; e++) order[cnt[ew[e]]++] = e;
   const parent = new Int32Array(n), size = new Int32Array(n).fill(1), thr = new Float32Array(n).fill(k);
   for (let i = 0; i < n; i++) parent[i] = i;
   const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
@@ -136,7 +149,11 @@ export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h
       parent[b] = a; size[a] += size[b]; thr[a] = wgt + k / size[a];
     }
   }
-  // specks join their most similar neighbour
+  // barrier pixels, then specks, join a neighbour
+  for (let e = mainM; e < m; e++) {
+    const a = find(ea[e]), b = find(eb[e]);
+    if (a !== b && size[a] === 1 && barrier[ea[e]] && !barrier[eb[e]]) { parent[a] = b; size[b]++; }
+  }
   for (const e of order) {
     let a = find(ea[e]), b = find(eb[e]);
     if (a !== b && (size[a] < minSize || size[b] < minSize)) {
@@ -153,8 +170,21 @@ export function colourRegions(rgba, w, h, { k = 450, minSize = Math.round((w * h
 // quarter of its resolution, so on things it is unsure of (a wardrobe front flush with the wall) its
 // per-pixel answer breaks into blobs. Each colour region takes its average answer; a wall or floor that
 // the model is not clearly sure of is left alone, which looks far better than tiles in patches.
+// long straight edges, drawn 1 px wide and stretched a little at both ends so regions cannot leak past them
+export function lineBarrier(rgba, w, h) {
+  const bar = new Uint8Array(w * h);
+  for (const s of lineSegments(rgba, w, h, { minLen: Math.max(w, h) * 0.06 })) {
+    const dx = (s.x2 - s.x1) / s.len, dy = (s.y2 - s.y1) / s.len, ext = 6;
+    for (let t = -ext; t <= s.len + ext; t += 0.5) {
+      const x = Math.round(s.x1 + dx * t), y = Math.round(s.y1 + dy * t);
+      if (x >= 0 && y >= 0 && x < w && y < h) bar[y * w + x] = 1;
+    }
+  }
+  return bar;
+}
+
 export function labelsByRegion(probs, L, rgba, w, h) {
-  const n = w * h, comp = colourRegions(rgba, w, h);
+  const n = w * h, comp = colourRegions(rgba, w, h, { barrier: lineBarrier(rgba, w, h) });
   const pix = new Float32Array(n * 4), sum = new Float32Array(n * 4), count = new Int32Array(n), p = [0, 0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, c = comp[i];
