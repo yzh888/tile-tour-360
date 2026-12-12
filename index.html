@@ -8,7 +8,7 @@
   <meta property="og:title" content="TileTour 3D · 臻选瓷砖 3D 样板间" />
   <meta property="og:description" content="客厅、卧室、厨房、卫浴 3D 样板间，地面墙面一键换砖。See tiles laid in true-to-size 3D rooms." />
   <meta name="theme-color" content="#0e0d0b" />
-  <link rel="stylesheet" href="css/style.css?v=21" />
+  <link rel="stylesheet" href="css/style.css?v=22" />
   <script type="importmap">
     { "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/addons/", "three/examples/jsm/": "./vendor/three/addons/", "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js", "three-gpu-pathtracer": "./vendor/three-gpu-pathtracer/index.module.js" } }
   </script>
@@ -24,6 +24,10 @@
     <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.7 10.8l6.6-4M8.7 13.2l6.6 4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
+    <symbol id="i-gyro" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M3.5 9a9 9 0 0 0 0 6M20.5 9a9 9 0 0 1 0 6"/></symbol>
+    <symbol id="i-360" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.5"/><path d="M12 7.5v9M3 12h18"/><path d="M17.5 6.2l1.6.8-.9 1.5"/></symbol>
   </svg>
 
   <canvas id="view"></canvas>
@@ -39,15 +43,17 @@
 
   <div class="tools">
     <button id="btnLang" class="round lang" data-i18n-title="lang"></button>
-    <button id="btnSave" class="round" data-i18n-title="save"><svg><use href="#i-save"/></svg></button>
+    <button id="btnShare" class="round" data-i18n-title="share"><svg><use href="#i-share"/></svg></button>
     <button id="btnHD" class="round hd" data-i18n-title="hd"><svg><use href="#i-hd"/></svg><span data-i18n="hdShort"></span></button>
     <button id="btnMode" class="round" data-i18n-title="doll"><svg><use href="#i-cube"/></svg></button>
+    <button id="btnTilt" class="round tilt" data-i18n-title="gyro"><svg><use href="#i-gyro"/></svg></button>
     <button id="btnFull" class="round" data-i18n-title="full"><svg><use href="#i-full"/></svg></button>
   </div>
 
   <div class="dock">
     <button id="btnRooms" class="pill"><svg><use href="#i-grid"/></svg><span data-i18n="rooms"></span></button>
     <button id="btnLayout" class="pill"><svg><use href="#i-ruler"/></svg><span data-i18n="layout"></span></button>
+    <button id="btnQuote" class="pill"><svg><use href="#i-list"/></svg><span data-i18n="quote"></span></button>
     <a id="btnPhoto" class="pill gold" href="photo.html"><svg><use href="#i-camera"/></svg><span data-i18n="photoMode"></span></a>
   </div>
 
@@ -126,12 +132,51 @@
   <div class="modal" id="saveModal" hidden>
     <div class="modal-card save-card">
       <img id="saveImg" alt="" />
-      <p data-i18n="saveHint"></p>
+      <p id="saveHint" data-i18n="saveHint"></p>
       <div class="modal-btns">
         <button class="ghost" id="saveClose" data-i18n="close"></button>
         <a class="cta" id="saveLink" download="tiletour-3d.jpg" data-i18n="download"></a>
       </div>
     </div>
+  </div>
+
+  <div class="modal" id="shareModal" hidden>
+    <div class="modal-card share-card">
+      <div class="card-head"><h3 data-i18n="shareTitle"></h3><button class="round" id="shareClose" data-i18n-title="close"><svg><use href="#i-close"/></svg></button></div>
+      <p class="muted" data-i18n="shareSub"></p>
+      <div class="qr-wrap"><canvas id="qrCanvas" width="240" height="240"></canvas></div>
+      <div class="link-row"><input id="shareUrl" type="text" readonly /><button class="cta" id="shareCopy" data-i18n="copyLink"></button></div>
+      <p class="note" id="shareNote"></p>
+      <button class="ghost wide" id="shareNative" hidden><svg><use href="#i-share"/></svg><span data-i18n="shareNative"></span></button>
+      <div class="share-btns">
+        <button class="ghost" id="shareImage"><svg><use href="#i-save"/></svg><span data-i18n="save"></span></button>
+        <button class="ghost" id="sharePano"><svg><use href="#i-360"/></svg><span data-i18n="savePano"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="quoteModal" hidden>
+    <div class="modal-card quote-card">
+      <div class="card-head">
+        <div><div class="kicker" data-i18n="quoteKicker"></div><h3 data-i18n="quoteTitle"></h3></div>
+        <button class="round" id="quoteClose" data-i18n-title="close"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="q-room"><span id="quoteRoom"></span><button class="chip" id="quoteSize" data-i18n="quoteEdit"></button></div>
+      <div class="q-lines" id="quoteLines"></div>
+      <label class="q-loss"><span data-i18n="quoteLoss"></span><input id="quoteLoss" type="number" inputmode="numeric" min="0" max="30" step="1" /><em>%</em><small data-i18n="quoteLossSub"></small></label>
+      <div class="q-total"><span data-i18n="quoteTotal"></span><b id="quoteTotal"></b></div>
+      <p class="note" data-i18n="quoteNote"></p>
+      <div class="modal-btns">
+        <button class="ghost" id="quoteCopy" data-i18n="quoteCopy"></button>
+        <button class="cta" id="quoteImage" data-i18n="quoteImage"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress" id="progress" hidden>
+    <div class="ring"></div>
+    <div class="progress-text" id="progressText"></div>
+    <div class="bar"><i id="progressBar"></i></div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -140,6 +185,6 @@
 
   <input type="file" id="fileTile" accept="image/*" hidden />
 
-  <script type="module" src="js/app3d.js?v=21"></script>
+  <script type="module" src="js/app3d.js?v=22"></script>
 </body>
 </html>

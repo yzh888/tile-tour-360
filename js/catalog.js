@@ -81,6 +81,24 @@ export const TILES = [
   t("greymatte", "wall", "微水泥灰", "Micro-cement grey", "matte_grey", [600, 1200], "matte", { matMeters: 1.2, grout: { mm: 1.5, color: "#8f8e8a" }, series: { zh: "现代", en: "Modern" } }),
 ];
 
+// ---------------------------------------------------------------- materials list & quote
+// SAMPLE retail prices in yuan per square metre, only so the quote shows something. The shop owner should
+// put real prices here; a visitor can also type their own in the quote sheet (kept on their phone only).
+export const PRICES = {
+  calacatta: 268, portoro: 228, jazzwhite: 198, verde: 168, nero: 188, emperador: 178, beige: 158, travertine: 138,
+  cream: 118, greystone: 298, terrazzo: 128, oak: 98, checker: 108, subway: 88, zellige: 168, indigo: 168, greymatte: 118,
+};
+export const QUOTE = {
+  loss: 5, // % for breakage and cuts on a straight lay; staggered and diagonal lays add more (below)
+  layoutLoss: { grid: 0, stagger: 2, diagonal: 5 },
+  mineDefault: 120, // yuan / m² for a tile someone photographed themselves
+  skirting: 22, // yuan per metre (strips cut from the floor tile)
+  adhesive: 55, // yuan per 20 kg bag of tile adhesive
+  grout: 65, // yuan per tube of two-part grout
+  // pieces per box by size (mm); anything else is sold by the piece
+  box: { "300x300": 11, "300x600": 8, "600x600": 4, "800x800": 3, "600x1200": 2, "750x1500": 2, "900x1800": 2, "1200x2400": 1, "1200x200": 6, "300x75": 44, "100x100": 100 },
+};
+
 export const FINISH = {
   matte: { gloss: 0, zh: "哑光", en: "Matte" },
   satin: { gloss: 0.2, zh: "柔光", en: "Satin" },

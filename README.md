@@ -37,6 +37,9 @@ No install and no sign-up. Open the link on a phone or a computer and it runs.
 - **Room size** sliders for width, depth and ceiling height.
 - **Walk-through and top-down views.** Drag to look around and tap the floor to walk there. The top-down view orbits the whole room and hides the near walls.
 - **HD render.** One tap path traces the current view in the browser, with sunlight through the windows, soft shadows and a denoiser.
+- **Share a design.** The share button gives a link and a QR code that open the same room, tiles, tiled walls, size and viewpoint, with one slow turn to show it off. The address bar always holds the current design, so WeChat's own ··· share sends it too. It can also save a 720° panorama JPEG that 360° photo viewers recognise.
+- **Materials list and quote.** Floor and wall area with doors and windows taken off, pieces and boxes with a waste allowance that grows for staggered, diagonal and large-slab layouts, plus skirting, adhesive and grout. Prices can be edited on the spot. Copy it as text or save it as a quote image with a picture of the room.
+- **Motion on phones.** Turn the phone to look around the room.
 - **Furnished like a real show flat:** sofa, beds, kitchen and bathroom fittings, plus rugs, cushions, a draped throw, books, framed prints, layered curtains, lamps and plants.
 
 | Top-down view |
@@ -73,7 +76,7 @@ python -m http.server 8000
 
 Fork the repo, then go to **Settings → Pages → Deploy from a branch → `main` / root**.
 
-The shop name, tagline and contact line are at the top of `js/catalog.js`. Tiles are in `TILES` in the same file: a material image from `materials/`, a size in mm, a finish and a layout.
+The shop name, tagline and contact line are at the top of `js/catalog.js`. Tiles are in `TILES` in the same file: a material image from `materials/`, a size in mm, a finish and a layout. Prices for the quote are in `PRICES` (per m²) and `QUOTE` (skirting, adhesive, grout, waste allowance, pieces per box); the ones shipped are samples.
 
 ## How it works
 
@@ -84,6 +87,7 @@ The shop name, tagline and contact line are at the top of `js/catalog.js`. Tiles
 | Folder / file | What it holds |
 | --- | --- |
 | `index.html`, `js/app3d.js`, `js/three3d/` | 3D show rooms |
+| `js/share3d.js`, `js/quote.js` | Share link, QR code and panorama file; materials list and quote |
 | `photo.html`, `js/app.js`, `js/analyze.js`, `js/lines.js`, `js/segment.js` | Photo and 360° mode |
 | `js/catalog.js`, `js/tilesheet.js`, `materials/` | Tile catalogue and tile textures |
 | `js/i18n.js` | Chinese / English strings |
@@ -93,7 +97,7 @@ The shop name, tagline and contact line are at the top of `js/catalog.js`. Tiles
 
 ## Credits
 
-- **Libraries** (in `vendor/`): [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), [transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) with ONNX Runtime Web (MIT).
+- **Libraries** (in `vendor/`): [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT), [transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) with ONNX Runtime Web (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT).
 - **Segmentation:** SegFormer (NVIDIA) fine-tuned on ADE20K, ONNX weights by Xenova on Hugging Face. Check the model licence before any commercial use.
 - **3D furniture:** CC0 models from [Poly Haven](https://polyhaven.com) (Modern Arm Chair 01, Coffee Table Round 01, Modern Wooden Cabinet, Side Table 01, Potted Plants 01/02/04, Modern Ceiling Lamp 01, Dining Chair 02, Bar Chair Round 01, Pachira Aquatica 01, Book Encyclopedia Set 01, Tea Set 01, and small props). The window view is *Charlottenbrunn Park* from Poly Haven (CC0).
 - **Panoramas:** CC0 from Poly Haven (Lebombo, Relax Inn Seaview Suite, Modern Bathroom, Cayley Interior, Brown Photostudio 04, Kiara Interior, Hotel Room, En Suite, Entrance Hall, Photo Studio London Hall, Small Empty House).
@@ -122,12 +126,15 @@ Code: [MIT](LICENSE). Panoramas, models and textures: CC0 (see the credits). The
 - **想铺哪面墙自己选：** 可以"只铺背景墙"或"四面墙都铺"，也可以直接点房间里的某一面墙，单独铺上或取消。
 - **改房间尺寸、俯视全屋、走进去看：** 拖动看四周，点地板就走过去；俯视模式能转着看整间房。
 - **高清渲染：** 停在一个角度点"高清"，几十秒就能算出接近效果图的画面。
+- **分享设计：** 点分享，生成链接和二维码，对方打开就是同一个房间、同样的砖、同样的尺寸和角度，还会慢慢转一圈给他看。在微信里直接点右上角「···」转发也行。还能保存一张 720° 全景图。
+- **材料清单报价：** 自动算出地面、墙面面积（扣掉门窗）、要几片几箱（错缝、斜铺、大板会多留损耗），还有踢脚线、瓷砖胶、美缝剂。单价当场能改，可以复制文字，或生成一张带效果图的报价单发给客户。
+- **手机体感：** 打开后转动手机就能看四周。
 - **照片换砖：** 上传自家照片，AI 自动认出地面、墙面，新砖保留照片原来的光影。认得不准时，识别完会弹出"手动修正"，点一下、拖一下、或者沿着墙角框一圈就能改好。
 - **11 个 360° 实景样板间**，手机上可以用陀螺仪转着看。
 - **国内能打开：** 所有程序都放在本仓库里，不依赖国外的 CDN。
 
 ### 自己部署一份
 
-Fork 这个仓库，进入 **Settings → Pages**，选 `main` 分支的根目录。店名、标语、联系方式在 `js/catalog.js` 最上面，瓷砖目录也在这个文件里。
+Fork 这个仓库，进入 **Settings → Pages**，选 `main` 分支的根目录。店名、标语、联系方式在 `js/catalog.js` 最上面，瓷砖目录也在这个文件里。报价用的单价在同一个文件的 `PRICES`（每平方米）和 `QUOTE`（踢脚线、瓷砖胶、美缝剂、损耗率、每箱几片）里，现在填的是示例价格，记得改成店里的实际价格。
 
 觉得有用的话，欢迎点个 ⭐。

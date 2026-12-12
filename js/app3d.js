@@ -1,9 +1,11 @@
 // TileTour 3D: the show rooms are modelled in three.js, so tiles sit exactly on the floor and walls.
-import { SHOP, TILES, FINISH, LAYOUT } from "./catalog.js";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=21";
-import { swatch, cropToTile } from "./tilesheet.js?v=21";
-import { Viewer } from "./three3d/viewer.js?v=21";
-import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=21";
+import { SHOP, TILES, FINISH, LAYOUT, QUOTE } from "./catalog.js?v=22";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=22";
+import { swatch, cropToTile } from "./tilesheet.js?v=22";
+import { Viewer } from "./three3d/viewer.js?v=22";
+import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=22";
+import { encodeState, decodeState, drawQR, panoJpeg, copyText, inWeChat } from "./share3d.js?v=22";
+import { buildQuote, lineTitle, lineCalc, roomLine, money, quoteText, quoteImage } from "./quote.js?v=22";
 
 const $ = (id) => document.getElementById(id);
 const viewer = new Viewer($("view"));
@@ -34,6 +36,7 @@ const cur = (surface) => picks[def.id][surface];
 async function chooseTile(surface, id) {
   picks[def.id][surface] = id;
   renderPanel();
+  syncUrl();
   const tile = tileById(id);
   try { await viewer.setTile(surface, tile || null); } catch (e) { console.error(e); toast(t("loadFail")); }
 }
@@ -53,7 +56,7 @@ async function goTo(id, first = false) {
     await Promise.all(["floor", "wall"].map((s) => viewer.setTile(s, tileById(cur(s)) || null)));
   } catch (e) { console.error(e); toast(t("loadFail")); }
   $("roomTitle").textContent = L(def.title);
-  history.replaceState(null, "", `${location.search}#${def.id}`);
+  syncUrl(true);
   renderPanel();
   syncLayout();
   $("fade").classList.remove("on");
@@ -91,6 +94,7 @@ function setWallScope(keys) {
   viewer.setWallSel(keys);
   (viewer.wallPreset ||= {})[def.id] = keys;
   renderPanel();
+  syncUrl();
 }
 document.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = () => setWallScope(b.dataset.scope === "all" ? ["N", "E", "S", "W"] : featureWalls())));
 viewer.onWallTap = (key) => {
@@ -332,7 +336,7 @@ function hintStay(text) {
   h.classList.remove("off");
   h.classList.add("stay");
 }
-$("btnSave").onclick = () => {
+function saveImage() {
   const src = viewer.snapshot();
   const img = new Image();
   img.onload = () => {
@@ -352,14 +356,158 @@ $("btnSave").onclick = () => {
     ctx.font = `${Math.round(fs * 0.8)}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
     const w0 = ctx.measureText(SHOP.name).width;
     ctx.fillText(names.join("  ·  ") || L(def.title), pad * 2 + w0 * 1.25, out.height - fs * 1.3);
-    const url = out.toDataURL("image/jpeg", 0.9);
-    $("saveImg").src = url;
-    $("saveLink").href = url;
-    $("saveModal").hidden = false;
+    showSave(out.toDataURL("image/jpeg", 0.9), t("saveHint"), "tiletour-3d.jpg");
   };
   img.src = src;
-};
+}
+function showSave(url, hint, name) {
+  $("saveImg").src = url;
+  $("saveLink").href = url;
+  $("saveLink").download = name;
+  $("saveHint").textContent = hint;
+  $("saveModal").hidden = false;
+}
 $("saveClose").onclick = () => { $("saveModal").hidden = true; };
+
+// ================================================================ share: the design in a link, a QR code, a 720° panorama
+// Tiles someone photographed themselves live only on their device, so the link carries the room's default instead.
+const shareTile = (s) => (String(cur(s)).startsWith("mine-") ? def.defaults[s] : cur(s));
+function shareUrl() {
+  const hash = encodeState({ room: def.id, floor: shareTile("floor"), wall: shareTile("wall"), walls: viewer.wallSel || [], size, eye: viewer.eye, view: viewer.view });
+  return { hash, url: location.origin + location.pathname + location.search + hash };
+}
+// the address bar always holds the current design, so WeChat's own "···" share sends it too
+function syncUrl(force = false) {
+  if (!def || !viewer.eye || (busy && !force)) return;
+  const { hash } = shareUrl();
+  if (location.hash !== hash) history.replaceState(null, "", location.search + hash);
+}
+setInterval(syncUrl, 1500);
+
+function openShare() {
+  syncUrl(true);
+  const { url } = shareUrl();
+  $("shareUrl").value = url;
+  drawQR($("qrCanvas"), url, 240);
+  const notes = [t(inWeChat ? "shareWx" : "shareScan")];
+  if (String(cur("floor")).startsWith("mine-") || String(cur("wall")).startsWith("mine-")) notes.push(t("shareMine"));
+  $("shareNote").textContent = notes.join(" ");
+  $("shareNative").hidden = !navigator.share || inWeChat;
+  $("shareModal").hidden = false;
+}
+$("btnShare").onclick = openShare;
+$("shareClose").onclick = () => { $("shareModal").hidden = true; };
+$("shareCopy").onclick = async () => toast(t((await copyText($("shareUrl").value)) ? "copied" : "copyFail"), 3000);
+$("shareUrl").onfocus = (e) => e.target.select();
+$("shareNative").onclick = () => navigator.share({ title: t("docTitle3d"), text: `${SHOP.name} · ${L(def.title)}`, url: $("shareUrl").value }).catch(() => {});
+$("shareImage").onclick = () => { $("shareModal").hidden = true; saveImage(); };
+$("sharePano").onclick = async () => {
+  $("shareModal").hidden = true;
+  if (viewer.hd?.active) viewer.stopHD();
+  $("progressText").textContent = t("panoMaking");
+  $("progressBar").style.width = "0%";
+  $("progress").hidden = false;
+  await wait(60);
+  try {
+    const canvas = await viewer.panorama(undefined, (f) => { $("progressBar").style.width = `${Math.round(f * 100)}%`; });
+    const blob = await panoJpeg(canvas);
+    const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+    showSave(url, t("panoHint"), `tiletour-720-${def.id}.jpg`);
+  } catch (e) { console.error(e); toast(t("panoFail"), 3500); }
+  $("progress").hidden = true;
+};
+
+// phone motion: turn the phone to look around
+$("btnTilt").onclick = async () => {
+  const on = !viewer.gyro;
+  try { await viewer.setGyro(on); } catch { toast(t("gyroDenied")); return; }
+  $("btnTilt").classList.toggle("on", on);
+  if (!on) return;
+  if (viewer.mode !== "walk") setMode("walk");
+  toast(t("gyroOn"), 2600);
+  setTimeout(() => { if (viewer.gyro && viewer.gyro.yaw == null) toast(t("gyroNone"), 3500); }, 1800);
+};
+
+// ================================================================ materials list & quote
+let qp = {};
+try { qp = JSON.parse(localStorage.getItem("tt-quote") || "{}"); } catch { qp = {}; }
+qp.tile ||= {};
+const saveQp = () => { try { localStorage.setItem("tt-quote", JSON.stringify(qp)); } catch { /* full */ } };
+const quoteNow = () => buildQuote({
+  def, size, floorTile: tileById(cur("floor")) || null, wallTile: tileById(cur("wall")) || null,
+  wallKeys: [...(viewer.wallSel || [])], prices: qp,
+});
+function renderQuote() {
+  const q = quoteNow();
+  $("quoteRoom").textContent = roomLine(def, size);
+  $("quoteLoss").value = q.loss;
+  const box = $("quoteLines");
+  box.innerHTML = "";
+  if (!q.lines.length) {
+    const p = document.createElement("p");
+    p.className = "q-empty";
+    p.textContent = t("quoteNothing");
+    box.appendChild(p);
+  }
+  q.lines.forEach((l, i) => {
+    const { tag, name } = lineTitle(l);
+    const row = document.createElement("div");
+    row.className = "q-line";
+    row.innerHTML = `<div class="q-top"><span class="q-tag"></span><span class="q-name"></span><b class="q-amt"></b></div>
+      <div class="q-calc"></div><label class="q-price"><span></span><input type="number" inputmode="decimal" min="0" step="1" /><em></em></label>`;
+    row.querySelector(".q-tag").textContent = tag;
+    row.querySelector(".q-name").textContent = name;
+    row.querySelector(".q-amt").textContent = money(l.amount);
+    row.querySelector(".q-calc").textContent = lineCalc(l, q);
+    row.querySelector(".q-price span").textContent = t("quotePrice");
+    row.querySelector(".q-price em").textContent = t(l.unit);
+    const inp = row.querySelector("input");
+    inp.value = l.price;
+    inp.oninput = () => {
+      const v = Math.max(0, +inp.value || 0), k = l.priceKey;
+      if (k.startsWith("tile:")) qp.tile[k.slice(5)] = v; else qp[k] = v;
+      saveQp();
+      updateQuoteSums();
+    };
+    row.dataset.i = i;
+    box.appendChild(row);
+  });
+  $("quoteTotal").textContent = money(q.total);
+}
+// typing a number: refresh the figures only, so the field keeps focus
+function updateQuoteSums() {
+  const q = quoteNow();
+  document.querySelectorAll("#quoteLines .q-line").forEach((row) => {
+    const l = q.lines[+row.dataset.i];
+    if (!l) return;
+    row.querySelector(".q-amt").textContent = money(l.amount);
+    row.querySelector(".q-calc").textContent = lineCalc(l, q);
+  });
+  $("quoteTotal").textContent = money(q.total);
+}
+$("quoteLoss").oninput = () => {
+  qp.loss = Math.min(30, Math.max(0, Math.round(+$("quoteLoss").value || 0)));
+  saveQp();
+  updateQuoteSums();
+};
+$("btnQuote").onclick = () => { $("layoutPanel").hidden = true; renderQuote(); $("quoteModal").hidden = false; };
+$("quoteClose").onclick = () => { $("quoteModal").hidden = true; };
+$("quoteSize").onclick = () => { $("quoteModal").hidden = true; $("layoutPanel").hidden = false; };
+$("quoteCopy").onclick = async () => {
+  syncUrl(true);
+  const q = quoteNow();
+  if (!q.lines.length) { toast(t("quoteNothing"), 3000); return; }
+  toast(t((await copyText(quoteText(q, def, size, SHOP.name, shareUrl().url))) ? "quoteCopied" : "copyFail"), 2600);
+};
+$("quoteImage").onclick = async () => {
+  syncUrl(true);
+  const q = quoteNow();
+  if (!q.lines.length) { toast(t("quoteNothing"), 3000); return; }
+  const tiles = ["floor", "wall"].map((s) => tileById(cur(s))).filter(Boolean).map((x) => `${L(x.name)} ${x.size[0]}×${x.size[1]}`).join("  ·  ");
+  const url = await quoteImage(q, def, size, { shop: SHOP.name, contact: L(SHOP.contact), link: shareUrl().url, snapshot: viewer.snapshot(), tiles });
+  $("quoteModal").hidden = true;
+  showSave(url, t("quoteImgHint"), `tiletour-quote-${def.id}.jpg`);
+};
 $("btnFull").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.().catch(() => toast(t("noFull")));
@@ -400,16 +548,43 @@ $("btnLang").onclick = () => { setLang(lang === "zh" ? "en" : "zh"); applyLang()
 // ================================================================ boot
 loadMyTiles();
 applyLang();
-const hashId = location.hash.slice(1);
-const known = ROOMS3D.some((r) => r.id === hashId);
+// a shared link (#room&f=..&w=..): take what checks out, fall back to the room's defaults for the rest
+const shared = decodeState(location.hash);
+const sharedDef = ROOMS3D.find((r) => r.id === shared.room);
+if (sharedDef) {
+  const okTile = (id, surf) => id === "plain" || TILES.some((x) => x.id === id && (x.surface === "both" || x.surface === surf));
+  if (shared.floor || shared.wall) {
+    picks[sharedDef.id] = {
+      floor: okTile(shared.floor, "floor") ? shared.floor : sharedDef.defaults.floor,
+      wall: okTile(shared.wall, "wall") ? shared.wall : sharedDef.defaults.wall,
+    };
+  }
+  if (shared.size) {
+    const cl = (v, [a, b]) => Math.min(b, Math.max(a, v)), lim = sharedDef.limits;
+    sizes[sharedDef.id] = { w: cl(shared.size.w, lim.w), d: cl(shared.size.d, lim.d), h: cl(shared.size.h, lim.h) };
+  }
+  if (shared.walls) (viewer.wallPreset ||= {})[sharedDef.id] = shared.walls;
+}
 viewer.loadEnvironment("env/park_4k.jpg")
-  .then(() => goTo(known ? hashId : ROOMS3D[0].id, true))
+  .then(() => goTo(sharedDef ? sharedDef.id : ROOMS3D[0].id, true))
   .then(() => {
+    if (sharedDef && shared.cam) {
+      // stand where the sender stood, and turn slowly until the first touch
+      viewer.eye.x = Math.min(size.w - 0.3, Math.max(0.3, shared.cam.x));
+      viewer.eye.z = Math.min(size.d - 0.3, Math.max(0.3, shared.cam.z));
+      viewer.view.yaw = shared.cam.yaw;
+      viewer.view.pitch = Math.min(80, Math.max(-80, shared.cam.pitch));
+      viewer.spin = 0.08;
+    }
     viewer.start();
     $("loader").classList.add("off");
-    if (!known) $("landing").hidden = false;
+    if (!sharedDef) $("landing").hidden = false;
+    else if (shared.cam) {
+      hintStay(t("sharedHint"));
+      setTimeout(() => hintStay(null), 6000);
+    }
   })
   .catch((err) => { $("loader").lastElementChild.textContent = t("loadFail"); console.error(err); });
-addEventListener("hashchange", () => { const id = location.hash.slice(1); if (ROOMS3D.some((r) => r.id === id)) goTo(id); });
+addEventListener("hashchange", () => { const id = decodeState(location.hash).room; if (ROOMS3D.some((r) => r.id === id)) goTo(id); });
 
 window.tileTour3d = { viewer, goTo, chooseTile };

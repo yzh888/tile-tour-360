@@ -2,8 +2,8 @@
 // windows, doors, skirting, and the furniture placed against its walls. Units: metres.
 // Room space: x 0..w (east), z 0..d (south), y up. Walls N (z = 0), E (x = w), S (z = d), W (x = 0).
 import * as THREE from "three";
-import { M } from "./fixtures.js?v=21";
-import * as FX from "./fixtures.js?v=21";
+import { M } from "./fixtures.js?v=22";
+import * as FX from "./fixtures.js?v=22";
 
 const T = 0.2; // wall thickness
 
@@ -35,7 +35,7 @@ export function placeOnWall(obj, W, u, off = 0, y = 0, extraYaw = 0) {
 }
 
 // ------------------------------------------------------------------ walls
-function openingsOn(def, key, W) {
+export function openingsOn(def, key, W) {
   return (def.openings || []).filter((o) => o.wall === key).map((o) => {
     const c = along(o, W.L), half = o.w / 2;
     const cc = Math.max(half + 0.08, Math.min(W.L - half - 0.08, c));

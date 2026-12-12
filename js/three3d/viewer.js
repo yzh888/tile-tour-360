@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=21";
-import { HDRender } from "./hdrender.js?v=21";
-import { M } from "./fixtures.js?v=21";
-import { buildSheet } from "../tilesheet.js?v=21";
+import { buildRoom } from "./room.js?v=22";
+import { HDRender } from "./hdrender.js?v=22";
+import { M } from "./fixtures.js?v=22";
+import { buildSheet } from "../tilesheet.js?v=22";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -406,6 +406,7 @@ export class Viewer {
       ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = 0; downAt = performance.now();
       this.view.vy = this.view.vp = 0;
+      this.spin = 0;
       this.onInput?.();
     });
     el.addEventListener("pointermove", (e) => {
@@ -535,6 +536,13 @@ export class Viewer {
   }
   applyCamera() {
     const v = this.view, cam = this.camera;
+    if (this.faceDir) { // one face of a 720° panorama
+      cam.position.copy(this.eye);
+      cam.up.copy(this.faceDir.up);
+      cam.lookAt(this.eye.clone().add(this.faceDir.dir));
+      cam.up.set(0, 1, 0);
+      return;
+    }
     if (this.mode === "walk") {
       v.pitch = THREE.MathUtils.clamp(v.pitch, -80, 80);
       cam.position.copy(this.eye);
@@ -618,8 +626,19 @@ export class Viewer {
     this.copyQuad.render(r);
   }
   loop(now) {
+    if (this.paused) { requestAnimationFrame(this.loop); return; }
     if (this.walking) this.walking(now);
     if (this.mode === "walk") {
+      if (this.spin) { // one slow turn for someone who opened a shared link
+        this.view.yaw += this.spin;
+        if ((this.spinLeft = (this.spinLeft ?? 360) - this.spin) <= 0) { this.spin = 0; this.spinLeft = null; }
+      }
+      if (this.gyro?.yaw != null) {
+        // the phone's turn moves the view; dragging still adds to it
+        if (this.gyro.last != null) this.view.yaw += this.gyro.yaw - this.gyro.last;
+        this.gyro.last = this.gyro.yaw;
+        this.view.pitch = this.gyro.pitch;
+      }
       this.view.yaw += this.view.vy; this.view.pitch += this.view.vp;
       this.view.vy *= 0.9; this.view.vp *= 0.9;
       if (Math.abs(this.view.vy) + Math.abs(this.view.vp) < 1e-4) this.view.vy = this.view.vp = 0;
@@ -665,5 +684,121 @@ export class Viewer {
   snapshot() {
     if (this.hd?.active) this.hd.step(); else this.present(this.shown);
     return this.canvas.toDataURL("image/jpeg", 0.92);
+  }
+
+  // ---------------------------------------------------------------- 720° panorama
+  // Six square views from where you stand, each through the full pipeline (ambient occlusion, floor
+  // reflection, anti-aliasing), stitched into a 2:1 equirectangular image whose centre is the current
+  // view direction. The faces are a little wider than 90° so the seams have pixels on both sides.
+  async panorama(face = mobile ? 768 : 1024, onProgress = () => {}) {
+    this.stopHD();
+    const r = this.renderer, cam = this.camera, keepMode = this.mode, keepPR = r.getPixelRatio();
+    if (keepMode !== "walk") this.setMode("walk");
+    this.applyCamera();
+    this.paused = true;
+    const FOV = 92, tanH = Math.tan((FOV / 2) * DEG);
+    const faces = [
+      { dir: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+      { dir: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+      { dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1) },
+      { dir: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, -1) },
+      { dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
+      { dir: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) },
+    ];
+    const grab = document.createElement("canvas");
+    grab.width = grab.height = face;
+    const gctx = grab.getContext("2d", { willReadFrequently: true });
+    try {
+      r.setPixelRatio(1);
+      r.setSize(face, face, false);
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(face, face);
+      this.motion.setPixelRatio(1);
+      this.motion.setSize(face, face);
+      this.accA.setSize(face, face);
+      this.accB.setSize(face, face);
+      this.reflRT.setSize(Math.round(face * 0.6), Math.round(face * 0.6));
+      cam.fov = FOV; cam.aspect = 1; cam.updateProjectionMatrix();
+      r.shadowMap.needsUpdate = true;
+      for (let i = 0; i < 6; i++) {
+        this.faceDir = faces[i];
+        for (let k = 0; k <= this.maxFrames; k++) this.render(k);
+        gctx.drawImage(this.canvas, 0, 0); // same task as the last draw, so the buffer is still there
+        const m = new THREE.Matrix4().copy(cam.matrixWorldInverse).elements;
+        faces[i].rot = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]]; // world -> camera rotation rows
+        faces[i].px = gctx.getImageData(0, 0, face, face).data;
+        onProgress((i + 1) / 12);
+        await new Promise((res) => requestAnimationFrame(res));
+      }
+    } finally {
+      this.faceDir = null;
+      r.setPixelRatio(keepPR);
+      this.composer.setPixelRatio(keepPR);
+      this.motion.setPixelRatio(keepPR);
+      this.resize();
+      if (keepMode !== "walk") this.setMode(keepMode);
+      this.paused = false;
+      this.invalidate(true);
+    }
+    // stitch: each output pixel looks along a direction; take it from the face that direction falls in
+    const W = face * 4, H = face * 2;
+    const out = document.createElement("canvas");
+    out.width = W; out.height = H;
+    const octx = out.getContext("2d");
+    const img = octx.createImageData(W, H), o = img.data;
+    const yaw0 = this.view.yaw * DEG, half = face / 2, sc = half / tanH;
+    const sample = (px, u, v, j) => {
+      const x = Math.min(face - 1.001, Math.max(0, u)), y = Math.min(face - 1.001, Math.max(0, v));
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0;
+      const a = (y0 * face + x0) * 4, b = a + 4, c = a + face * 4, d = c + 4;
+      for (let ch = 0; ch < 3; ch++) {
+        const top = px[a + ch] + (px[b + ch] - px[a + ch]) * fx, bot = px[c + ch] + (px[d + ch] - px[c + ch]) * fx;
+        o[j + ch] = top + (bot - top) * fy;
+      }
+      o[j + 3] = 255;
+    };
+    for (let y = 0; y < H; y++) {
+      const lat = Math.PI / 2 - ((y + 0.5) / H) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+      for (let x = 0; x < W; x++) {
+        const lon = ((x + 0.5) / W) * 2 * Math.PI - Math.PI + yaw0;
+        const dx = cl * Math.sin(lon), dy = sl, dz = -cl * Math.cos(lon);
+        const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+        const f = faces[ax >= ay && ax >= az ? (dx > 0 ? 0 : 1) : ay >= az ? (dy > 0 ? 2 : 3) : dz > 0 ? 4 : 5];
+        const R = f.rot;
+        const cx = R[0] * dx + R[1] * dy + R[2] * dz, cy = R[3] * dx + R[4] * dy + R[5] * dz, cz = R[6] * dx + R[7] * dy + R[8] * dz;
+        sample(f.px, half + (cx / -cz) * sc - 0.5, half - (cy / -cz) * sc - 0.5, (y * W + x) * 4);
+      }
+      if (y % 64 === 63) { onProgress(0.5 + (y / H) * 0.5); await new Promise((res) => setTimeout(res, 0)); }
+    }
+    octx.putImageData(img, 0, 0);
+    onProgress(1);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- phone motion: look around by turning the phone
+  async setGyro(on) {
+    if (!on) {
+      if (this.gyroFn) removeEventListener("deviceorientation", this.gyroFn);
+      this.gyro = this.gyroFn = null;
+      return true;
+    }
+    if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
+      if ((await DeviceOrientationEvent.requestPermission()) !== "granted") throw new Error("denied");
+    }
+    const euler = new THREE.Euler(), q = new THREE.Quaternion(), q0 = new THREE.Quaternion(), zee = new THREE.Vector3(0, 0, 1);
+    const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), f = new THREE.Vector3();
+    this.gyro = { yaw: null, pitch: 0, last: null };
+    this.gyroFn = (e) => {
+      if (e.alpha == null || !this.gyro) return;
+      const orient = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * DEG;
+      euler.set(e.beta * DEG, e.alpha * DEG, -e.gamma * DEG, "YXZ");
+      q.setFromEuler(euler).multiply(q1).multiply(q0.setFromAxisAngle(zee, -orient));
+      f.set(0, 0, -1).applyQuaternion(q);
+      this.gyro.yaw = Math.atan2(f.x, -f.z) / DEG;
+      this.gyro.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(f.y, -1, 1)) / DEG, -80, 80);
+      this.spin = 0;
+    };
+    addEventListener("deviceorientation", this.gyroFn);
+    return true;
   }
 }
