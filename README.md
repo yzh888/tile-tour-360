@@ -15,6 +15,10 @@ Pick floor and wall tiles in true-to-size 3D show rooms, or in a photo of your o
 
 No install and no sign-up. Open the link on a phone or a computer and it runs.
 
+<p align="center">
+  <img src="docs/demo.gif" width="380" alt="Demo on a phone: swapping floor tiles, choosing walls, a top-down kitchen, an HD render and re-tiling a room photo">
+</p>
+
 | HD render (path traced in the browser) | Real-time view |
 | :---: | :---: |
 | ![Living room, path traced](docs/hd.jpg) | ![Living room with a black-and-gold feature wall](docs/living.jpg) |
