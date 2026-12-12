@@ -1,9 +1,9 @@
 // Materials list and quote for the room on screen: tile area, pieces (with a waste allowance), boxes,
 // skirting, adhesive and grout, priced per unit. Figures come from the room as modelled (its current size,
 // the walls chosen for tiles, doors and windows taken off), so they move with the sliders.
-import { wallsOf, openingsOn } from "./three3d/room.js?v=23";
-import { PRICES, QUOTE } from "./catalog.js?v=23";
-import { t, L, lang } from "./i18n.js?v=23";
+import { wallsOf, openingsOn } from "./three3d/room.js?v=24";
+import { PRICES, QUOTE } from "./catalog.js?v=24";
+import { t, L, lang } from "./i18n.js?v=24";
 
 const KEYS = ["N", "E", "S", "W"];
 
@@ -154,12 +154,13 @@ function clip(x, s, w) {
   while (s.length > 1 && x.measureText(s + "…").width > w) s = s.slice(0, -1);
   return s + "…";
 }
+// Chinese breaks between any two characters, English only between words
 function wrap(x, s, w) {
   const out = [];
   let line = "";
-  for (const ch of s) {
-    if (x.measureText(line + ch).width > w) { out.push(line); line = ch; } else line += ch;
+  for (const tok of s.match(/[A-Za-z0-9'’.,;:!?()%-]+\s*|\s+|./gu) || []) {
+    if (line && x.measureText(line + tok.trimEnd()).width > w) { out.push(line.trimEnd()); line = tok.trimStart(); } else line += tok;
   }
-  if (line) out.push(line);
+  if (line.trim()) out.push(line.trimEnd());
   return out;
 }

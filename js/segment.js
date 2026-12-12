@@ -4,7 +4,7 @@
 import {
   toPixelValues, groupProbs, labelsFromProbs, labelsByRegion, panoViewSpecs, renderPanoView, createPanoAccumulator,
   buildRoom, photoCamera,
-} from "./analyze.js?v=23";
+} from "./analyze.js?v=24";
 
 // served from this site (vendor/), not a CDN, so it also loads where jsDelivr is blocked or slow
 const LIB = new URL("../vendor/transformers/transformers.min.js", import.meta.url).href;
