@@ -1,11 +1,11 @@
 // TileTour 3D: the show rooms are modelled in three.js, so tiles sit exactly on the floor and walls.
-import { SHOP, TILES, FINISH, LAYOUT, QUOTE } from "./catalog.js?v=24";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=24";
-import { swatch, cropToTile } from "./tilesheet.js?v=24";
-import { Viewer } from "./three3d/viewer.js?v=24";
-import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=24";
-import { encodeState, decodeState, drawQR, panoJpeg, copyText, inWeChat } from "./share3d.js?v=24";
-import { buildQuote, lineTitle, lineCalc, roomLine, money, quoteText, quoteImage } from "./quote.js?v=24";
+import { SHOP, TILES, FINISH, LAYOUT, QUOTE } from "./catalog.js?v=25";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=25";
+import { swatch, cropToTile } from "./tilesheet.js?v=25";
+import { Viewer } from "./three3d/viewer.js?v=25";
+import { ROOMS3D, GROUPS3D } from "./three3d/rooms.js?v=25";
+import { encodeState, decodeState, drawQR, panoJpeg, copyText, inWeChat } from "./share3d.js?v=25";
+import { buildQuote, lineTitle, lineCalc, roomLine, money, quoteText, quoteImage } from "./quote.js?v=25";
 
 const $ = (id) => document.getElementById(id);
 const viewer = new Viewer($("view"));

@@ -1,9 +1,9 @@
 // Materials list and quote for the room on screen: tile area, pieces (with a waste allowance), boxes,
 // skirting, adhesive and grout, priced per unit. Figures come from the room as modelled (its current size,
 // the walls chosen for tiles, doors and windows taken off), so they move with the sliders.
-import { wallsOf, openingsOn } from "./three3d/room.js?v=24";
-import { PRICES, QUOTE } from "./catalog.js?v=24";
-import { t, L, lang } from "./i18n.js?v=24";
+import { wallsOf, openingsOn } from "./three3d/room.js?v=25";
+import { PRICES, QUOTE } from "./catalog.js?v=25";
+import { t, L, lang } from "./i18n.js?v=25";
 
 const KEYS = ["N", "E", "S", "W"];
 

@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=24";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=24";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=24";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=24";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=25";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=25";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=25";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=25";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -396,7 +396,7 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=24"), import("./lines.js?v=24")]);
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=25"), import("./lines.js?v=25")]);
     const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);
@@ -520,8 +520,22 @@ function setFix(on) {
   $("brushes").hidden = !on;
   $("fixHint").hidden = !on;
   $("btnFix").classList.toggle("held", on);
-  if (on) { paint.width = photo.w; paint.height = photo.h; drawOverlay(); applyPhotoView(); }
+  if (on) { paint.width = photo.w; paint.height = photo.h; drawOverlay(); applyPhotoView(); startTapSelect(); }
   else setPolyMode(false);
+}
+// smart tap: SlimSAM picks out the whole surface under a tap (normal photos; panoramas keep the colour wand)
+let tapSel = null;
+function startTapSelect() {
+  if (photo.isPano) return;
+  const p = photo;
+  import("./tapselect.js?v=25").then((m) => {
+    tapSel = m;
+    if (m.isReady(p.rgba)) return;
+    if (!polyMode) $("fixHint").textContent = t("fixLoading");
+    m.prepare(p.rgba, p.w, p.h).then((ok) => {
+      if (photo === p && !polyMode) $("fixHint").textContent = t(ok ? "fixHintSmart" : "fixHint");
+    });
+  }).catch(() => {});
 }
 $("btnFix").onclick = () => setFix(paint.hidden);
 document.querySelectorAll("[data-brush]").forEach((b) => (b.onclick = () => {
@@ -556,7 +570,7 @@ let polyMode = false, poly = [];
 function setPolyMode(on) {
   polyMode = on; poly = [];
   $("btnPoly").classList.toggle("on", on);
-  $("fixHint").textContent = t(on ? "polyHint" : "fixHint");
+  $("fixHint").textContent = t(on ? "polyHint" : tapSel?.isReady(photo?.rgba) ? "fixHintSmart" : "fixHint");
   if (photo) drawOverlay();
 }
 $("btnPoly").onclick = () => setPolyMode(!polyMode);
@@ -650,14 +664,19 @@ paint.addEventListener("pointermove", (e) => {
   if (!painting && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) { painting = true; paintAt(downAt[2]); }
   if (painting) paintAt(e);
 });
-const endPaint = (e) => {
+const endPaint = async (e) => {
   if (!downAt) return;
-  if (!painting && e.type === "pointerup") {
-    const [x, y] = photoXY(e), sel = wandSelect(x, y);
-    for (let i = 0; i < sel.length; i++) if (sel[i]) photo.labels[i] = brush;
+  const tap = !painting && e.type === "pointerup";
+  downAt = null; painting = false;
+  if (tap) {
+    const [x, y] = photoXY(e), p = photo, b = brush;
+    let sel = null;
+    if (tapSel?.isReady(p.rgba)) sel = await tapSel.selectAt(x, y).catch(() => null);
+    if (photo !== p) return;
+    sel ||= wandSelect(x, y);
+    for (let i = 0; i < sel.length; i++) if (sel[i]) p.labels[i] = b;
     drawOverlay();
   }
-  downAt = null; painting = false;
   refreshPhotoGeometry(true);
 };
 paint.addEventListener("pointerup", endPaint);

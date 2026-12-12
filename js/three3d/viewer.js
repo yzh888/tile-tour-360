@@ -8,10 +8,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { buildRoom } from "./room.js?v=24";
-import { HDRender } from "./hdrender.js?v=24";
-import { M } from "./fixtures.js?v=24";
-import { buildSheet } from "../tilesheet.js?v=24";
+import { buildRoom } from "./room.js?v=25";
+import { HDRender } from "./hdrender.js?v=25";
+import { M } from "./fixtures.js?v=25";
+import { buildSheet } from "../tilesheet.js?v=25";
 
 const DEG = Math.PI / 180;
 const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 760;
@@ -119,6 +119,10 @@ export class Viewer {
 
     this.floorMat = this.makeTileMaterial(true);
     this.wallMat = this.makeTileMaterial(false);
+    // the room shell's own paint and ceiling, so baked light can go on them without touching furniture
+    this.paintShell = M.paint.clone();
+    this.ceilShell = M.ceiling.clone();
+    this.bakes = new Map();
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enabled = false;
@@ -219,7 +223,8 @@ export class Viewer {
     mat.color.setScalar(1);
     mat.clearcoat = 0;
     this.patchRoughness(mat, pbr.rough);
-    mat.envMapIntensity = surface === "floor" ? 0.35 : 1;
+    mat.userData.envBase = surface === "floor" ? 0.35 : 1;
+    mat.envMapIntensity = mat.userData.envBase * (this.bakeOn ? (this.bakeEnv ?? 0.35) : 1);
     mat.userData.refl.value = surface === "floor" ? pbr.refl : 0;
     if (mat.userData.u) { mat.userData.u.tRelief.value = rel; mat.userData.u.uLod.value = 0.6 + pbr.rough * 14; }
     mat.needsUpdate = true;
@@ -250,12 +255,15 @@ export class Viewer {
   applyPlain(surface) {
     this.invalidate();
     if (surface === "wall") this.setWallsTiled(false);
-    else if (this.floorMesh) this.floorMesh.material = this.plainFloor || (this.plainFloor = new THREE.MeshStandardMaterial({ color: 0xa7a39c, roughness: 0.85 }));
+    else if (this.floorMesh) {
+      if (!this.plainFloor) { this.plainFloor = new THREE.MeshStandardMaterial({ color: 0xa7a39c, roughness: 0.85 }); this.setBakedLight(this.bakeOn); }
+      this.floorMesh.material = this.plainFloor;
+    }
   }
   setWallsTiled(on) {
     if (!this.room) return;
     this.wallsOn = on;
-    for (const [key, m] of Object.entries(this.room.wallMeshes)) m.material[0] = on && this.wallSel.has(key) ? this.wallMat : M.paint;
+    for (const [key, m] of Object.entries(this.room.wallMeshes)) m.material[0] = on && this.wallSel.has(key) ? this.wallMat : this.paintShell;
     for (const s of this.room.skirtings) s.visible = !(on && this.wallSel.has(s.userData.wall));
     this.invalidate(true);
   }
@@ -322,7 +330,10 @@ export class Viewer {
     const room = buildRoom(def, size, { wallTileMat: this.wallMat, floorMat: this.floorMat, getModel: (id) => this.getModel(id) });
     this.room = room;
     this.floorMesh = room.floor;
+    room.ceiling.material = this.ceilShell;
+    for (const m of Object.values(room.wallMeshes)) if (m.material[0] === M.paint) m.material[0] = this.paintShell;
     this.scene.add(room.root);
+    await this.loadBake(def, size, room);
     // mirrors are real reflections
     this.mirrorObjs = [];
     for (const { obj, w, h } of room.mirrors) {
@@ -362,6 +373,65 @@ export class Viewer {
     await Promise.allSettled(room.pending);
     // compile every shader now rather than on the first drag
     try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers */ }
+    this.invalidate(true);
+  }
+  // ---------------------------------------------------------------- baked light
+  // Daylight through the windows and its bounces, path traced offline for each room at its show size
+  // (tools/bake.mjs): light falls off away from the windows and gathers in corners and under furniture,
+  // as in a photo. A resized room keeps the live lighting, since the baked light no longer fits it.
+  async loadBake(def, size, room) {
+    const fits = def.size && ["w", "d", "h"].every((k) => Math.abs(size[k] - def.size[k]) < 0.005);
+    let bake = null;
+    if (fits && this.useBake !== false) {
+      if (!this.bakes.has(def.id)) {
+        this.bakes.set(def.id, (async () => {
+          const info = await fetch(`lightmaps/${def.id}.json`).then((r) => (r.ok ? r.json() : null));
+          if (!info) return null;
+          const tex = await new THREE.TextureLoader().loadAsync(`lightmaps/${def.id}.png`);
+          tex.flipY = false;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.channel = 1;
+          return { info, tex };
+        })().catch(() => null));
+      }
+      bake = await this.bakes.get(def.id);
+    }
+    if (this.room !== room) return;
+    if (bake) {
+      const { info } = bake, [AW, AH] = info.atlas, { w, d, h } = size;
+      const put = (geo, region, fu, fv) => {
+        const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2), r = info.regions[region];
+        for (let i = 0; i < pos.count; i++) {
+          uv[i * 2] = (r.x + fu(pos, i) * r.w) / AW;
+          uv[i * 2 + 1] = (r.y + fv(pos, i) * r.h) / AH;
+        }
+        geo.setAttribute("uv1", new THREE.BufferAttribute(uv, 2));
+      };
+      put(room.floor.geometry, "F", (p, i) => p.getX(i) / w, (p, i) => p.getZ(i) / d);
+      put(room.ceiling.geometry, "C", (p, i) => p.getX(i) / w, (p, i) => p.getZ(i) / d);
+      for (const [k, m] of Object.entries(room.wallMeshes)) {
+        const L = room.walls[k].L;
+        put(m.geometry, k, (p, i) => p.getX(i) / L, (p, i) => p.getY(i) / h);
+      }
+      this.bake = bake;
+    } else this.bake = null;
+    this.setBakedLight(!!bake);
+  }
+  setBakedLight(on) {
+    this.bakeOn = on;
+    // the map holds irradiance / scale, in the same units as the live sun, so scale brings it back
+    const b = this.bake, gain = on ? (this.bakeGain ?? 1) * b.info.scale : 0;
+    // the baked map already holds most of the ceiling fill light, with its shadows
+    if (this.def) this.fill.intensity = (this.def.fill ?? 5) * (on ? b.info.fillKeep ?? 1 : 1);
+    for (const m of [this.floorMat, this.wallMat, this.plainFloor, this.paintShell, this.ceilShell]) {
+      if (!m) continue;
+      const tex = on ? b.tex : null;
+      if (m.lightMap !== tex) { m.lightMap = tex; m.needsUpdate = true; }
+      m.lightMapIntensity = gain;
+      // the baked light stands in for most of the even studio light on these surfaces (reflections stay)
+      m.userData.envBase ??= m.envMapIntensity;
+      m.envMapIntensity = m.userData.envBase * (on ? (this.bakeEnv ?? 0.35) : 1);
+    }
     this.invalidate(true);
   }
   invalidate(sceneChanged = false) {
