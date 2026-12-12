@@ -7,7 +7,7 @@
 export const G = { OTHER: 0, WALL: 1, FLOOR: 2, CEIL: 3 };
 export const LUT_N = 2048; // wall outline samples around the camera
 const ADE = { wall: 0, floor: 3, ceiling: 5 }; // ADE20K class ids used by SegFormer
-import { lineSegments, cameraFromLines } from "./lines.js?v=22";
+import { lineSegments, cameraFromLines } from "./lines.js?v=23";
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- cameras
@@ -40,18 +40,21 @@ export function photoCamera(w, h, { hfov = 67, pitch = -10 } = {}) {
 // ---------------------------------------------------------------- segmentation helpers
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 
-// RGB(A) bytes of an S x S image -> normalised CHW float tensor data
+// RGB(A) bytes of an S x S image (or S = [width, height]) -> normalised CHW float tensor data
 export function toPixelValues(px, S, channels = 4) {
-  const out = new Float32Array(3 * S * S);
-  for (let i = 0; i < S * S; i++) {
-    for (let c = 0; c < 3; c++) out[c * S * S + i] = (px[i * channels + c] / 255 - MEAN[c]) / STD[c];
+  const n = Array.isArray(S) ? S[0] * S[1] : S * S, out = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) out[c * n + i] = (px[i * channels + c] / 255 - MEAN[c]) / STD[c];
   }
   return out;
 }
 
-// 150-class logits (C x L x L) -> probabilities of our 4 groups (4 x L x L)
+// the model's output grid: L x L, or [width, height] for a photo fed at its own aspect ratio
+const dims = (L) => (Array.isArray(L) ? L : [L, L]);
+
+// 150-class logits (C x Lh x Lw) -> probabilities of our 4 groups (4 x Lh x Lw)
 export function groupProbs(logits, L) {
-  const C = logits.length / (L * L), N = L * L;
+  const [Lw, Lh] = dims(L), N = Lw * Lh, C = logits.length / N;
   const out = new Float32Array(4 * N);
   for (let i = 0; i < N; i++) {
     let m = -Infinity;
@@ -67,14 +70,14 @@ export function groupProbs(logits, L) {
   return out;
 }
 
-function sampleProbs(probs, L, x, y, out) {
+function sampleProbs(probs, Lw, Lh, x, y, out) {
   // bilinear sample of the 4 group maps at grid coords (x, y)
-  x = Math.min(L - 1, Math.max(0, x - 0.5)); y = Math.min(L - 1, Math.max(0, y - 0.5));
-  const x0 = x | 0, y0 = y | 0, x1 = Math.min(L - 1, x0 + 1), y1 = Math.min(L - 1, y0 + 1);
-  const fx = x - x0, fy = y - y0, N = L * L;
+  x = Math.min(Lw - 1, Math.max(0, x - 0.5)); y = Math.min(Lh - 1, Math.max(0, y - 0.5));
+  const x0 = x | 0, y0 = y | 0, x1 = Math.min(Lw - 1, x0 + 1), y1 = Math.min(Lh - 1, y0 + 1);
+  const fx = x - x0, fy = y - y0, N = Lw * Lh;
   for (let g = 0; g < 4; g++) {
     const o = g * N;
-    const a = probs[o + y0 * L + x0], b = probs[o + y0 * L + x1], c = probs[o + y1 * L + x0], d = probs[o + y1 * L + x1];
+    const a = probs[o + y0 * Lw + x0], b = probs[o + y0 * Lw + x1], c = probs[o + y1 * Lw + x0], d = probs[o + y1 * Lw + x1];
     out[g] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
   }
   return out;
@@ -82,10 +85,10 @@ function sampleProbs(probs, L, x, y, out) {
 
 // Per-pixel labels for a photo from one segmentation pass (probs at L x L covering the whole photo)
 export function labelsFromProbs(probs, L, w, h) {
-  const labels = new Uint8Array(w * h), p = [0, 0, 0, 0];
+  const labels = new Uint8Array(w * h), p = [0, 0, 0, 0], [Lw, Lh] = dims(L);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      sampleProbs(probs, L, ((x + 0.5) / w) * L, ((y + 0.5) / h) * L, p);
+      sampleProbs(probs, Lw, Lh, ((x + 0.5) / w) * Lw, ((y + 0.5) / h) * Lh, p);
       let best = 0;
       for (let g = 1; g < 4; g++) if (p[g] > p[best]) best = g;
       labels[y * w + x] = best;
@@ -186,9 +189,10 @@ export function lineBarrier(rgba, w, h) {
 export function labelsByRegion(probs, L, rgba, w, h) {
   const n = w * h, comp = colourRegions(rgba, w, h, { barrier: lineBarrier(rgba, w, h) });
   const pix = new Float32Array(n * 4), sum = new Float32Array(n * 4), count = new Int32Array(n), p = [0, 0, 0, 0];
+  const [Lw, Lh] = dims(L);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, c = comp[i];
-    sampleProbs(probs, L, ((x + 0.5) / w) * L, ((y + 0.5) / h) * L, p);
+    sampleProbs(probs, Lw, Lh, ((x + 0.5) / w) * Lw, ((y + 0.5) / h) * Lh, p);
     for (let g = 0; g < 4; g++) { pix[i * 4 + g] = p[g]; sum[c * 4 + g] += p[g]; }
     count[c]++;
   }
@@ -285,7 +289,7 @@ export function createPanoAccumulator(W, H) {
         if (px < 0 || py < 0 || px >= S || py >= S) continue;
         const rx = (px - half) / half, ry = (py - half) / half;
         const wgt = Math.max(0, 1 - 0.85 * (rx * rx + ry * ry)) + 1e-3;
-        sampleProbs(probs, L, (px / S) * L, (py / S) * L, p);
+        sampleProbs(probs, L, L, (px / S) * L, (py / S) * L, p);
         for (let g = 0; g < 4; g++) acc[i * 4 + g] += p[g] * wgt;
       }
     },
@@ -591,7 +595,8 @@ export function buildRoom(labelsRaw, rgba, w, h, cam, { camH = 1.6, autoPitch = 
   if (autoPitch && cam.type === "photo") {
     // lens, tilt and wall direction from the photo's straight lines (door frames, corners, tile joints)
     est = cameraFromLines(lineSegments(rgba, w, h), w, h, { hfov });
-    if (est && est.vLen > 0.4 * Math.max(w, h)) cam = { ...cam, fpx: est.fpx, pitch: est.pitch, roll: est.roll, alpha: est.alpha };
+    const c2 = est && { ...cam, fpx: est.fpx, pitch: est.pitch, roll: est.roll, alpha: est.alpha };
+    if (est && est.vLen > 0.4 * Math.max(w, h) && tiltFits(labelsRaw, w, h, c2)) cam = c2;
     else {
       if (hfov) cam = { ...cam, fpx: Math.max(w, h) / 2 / Math.tan((hfov * Math.PI) / 360) };
       est = null;
@@ -602,6 +607,20 @@ export function buildRoom(labelsRaw, rgba, w, h, cam, { camH = 1.6, autoPitch = 
   const geo = roomGeometry(labels, w, h, cam, camH);
   const mask = shadingMask(labels, rgba, w, h, cam.type === "pano");
   return { labels, mask, cam, ...geo };
+}
+
+// A tilt read from the photo's lines can be far out (a staircase, a sloped ceiling, strong patterns). It must
+// keep the floor the model found below eye level and the ceiling above it, or it is not used.
+function tiltFits(labels, w, h, cam) {
+  const d = [0, 0, 0];
+  let fN = 0, fUp = 0, cN = 0, cDown = 0;
+  for (let y = 1; y < h; y += 4) for (let x = 1; x < w; x += 4) {
+    const g = labels[y * w + x];
+    if (g !== G.FLOOR && g !== G.CEIL) continue;
+    dirAt(cam, x + 0.5, y + 0.5, d);
+    if (g === G.FLOOR) { fN++; if (d[1] > 0.02) fUp++; } else { cN++; if (d[1] < -0.02) cDown++; }
+  }
+  return fUp <= fN * 0.2 && cDown <= cN * 0.2;
 }
 
 // Photos: the tilt that makes neighbouring walls meet closest to a right angle
