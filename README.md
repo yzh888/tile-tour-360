@@ -46,6 +46,14 @@ No install and no sign-up. Open the link on a phone or a computer and it runs.
 | :---: |
 | ![Open kitchen seen from above](docs/topdown.jpg) |
 
+**Quote and share.** Tap *Quote* for the tiles, boxes, skirting, adhesive and grout this room needs, at prices you can edit, then save it as a quote image for the customer. *Share* gives a link and QR code that open the same design.
+
+<p align="center">
+  <img src="docs/quote-sheet.jpg" height="420" alt="Quote sheet with editable prices">
+  <img src="docs/quote-image.jpg" height="420" alt="Saved quote image with a picture of the room">
+  <img src="docs/share.jpg" height="420" alt="Share sheet with a QR code and a 720° panorama button">
+</p>
+
 ### Photo mode (`photo.html`)
 
 - **Your own room.** Upload a normal photo or a 360° panorama. An AI model running in the browser finds the floor, walls and ceiling, and the page works out the camera angle from the room's straight lines. New tiles keep the photo's own light and shadow.
@@ -129,6 +137,8 @@ Code: [MIT](LICENSE). Panoramas, models and textures: CC0 (see the credits). The
 - **分享设计：** 点分享，生成链接和二维码，对方打开就是同一个房间、同样的砖、同样的尺寸和角度，还会慢慢转一圈给他看。在微信里直接点右上角「···」转发也行。还能保存一张 720° 全景图。
 - **材料清单报价：** 自动算出地面、墙面面积（扣掉门窗）、要几片几箱（错缝、斜铺、大板会多留损耗），还有踢脚线、瓷砖胶、美缝剂。单价当场能改，可以复制文字，或生成一张带效果图的报价单发给客户。
 - **手机体感：** 打开后转动手机就能看四周。
+
+报价单和分享的样子见上面英文部分的三张截图：左边是可以改单价的清单，中间是生成的报价图，右边是分享二维码。
 - **照片换砖：** 上传自家照片，AI 自动认出地面、墙面，新砖保留照片原来的光影。认得不准时，识别完会弹出"手动修正"，点一下、拖一下、或者沿着墙角框一圈就能改好。
 - **11 个 360° 实景样板间**，手机上可以用陀螺仪转着看。
 - **国内能打开：** 所有程序都放在本仓库里，不依赖国外的 CDN。
