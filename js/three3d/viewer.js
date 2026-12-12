@@ -224,7 +224,7 @@ export class Viewer {
     mat.clearcoat = 0;
     this.patchRoughness(mat, pbr.rough);
     mat.userData.envBase = surface === "floor" ? 0.35 : 1;
-    mat.envMapIntensity = mat.userData.envBase * (this.bakeOn ? (this.bakeEnv ?? 0.35) : 1);
+    mat.envMapIntensity = mat.userData.envBase * (this.bakeOn ? (this.bakeEnv ?? 0.1) : 1);
     mat.userData.refl.value = surface === "floor" ? pbr.refl : 0;
     if (mat.userData.u) { mat.userData.u.tRelief.value = rel; mat.userData.u.uLod.value = 0.6 + pbr.rough * 14; }
     mat.needsUpdate = true;
@@ -420,7 +420,7 @@ export class Viewer {
   setBakedLight(on) {
     this.bakeOn = on;
     // the map holds irradiance / scale, in the same units as the live sun, so scale brings it back
-    const b = this.bake, gain = on ? (this.bakeGain ?? 1) * b.info.scale : 0;
+    const b = this.bake, gain = on ? (this.bakeGain ?? 1.6) * b.info.scale : 0;
     // the baked map already holds most of the ceiling fill light, with its shadows
     if (this.def) this.fill.intensity = (this.def.fill ?? 5) * (on ? b.info.fillKeep ?? 1 : 1);
     for (const m of [this.floorMat, this.wallMat, this.plainFloor, this.paintShell, this.ceilShell]) {
@@ -430,7 +430,7 @@ export class Viewer {
       m.lightMapIntensity = gain;
       // the baked light stands in for most of the even studio light on these surfaces (reflections stay)
       m.userData.envBase ??= m.envMapIntensity;
-      m.envMapIntensity = m.userData.envBase * (on ? (this.bakeEnv ?? 0.35) : 1);
+      m.envMapIntensity = m.userData.envBase * (on ? (this.bakeEnv ?? 0.1) : 1);
     }
     this.invalidate(true);
   }

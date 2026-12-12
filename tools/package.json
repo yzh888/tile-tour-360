@@ -5,6 +5,8 @@
   "description": "Offline helpers: analyse demo panoramas, generate tile materials",
   "dependencies": {
     "@huggingface/transformers": "^3.7.0",
-    "sharp": "^0.34.0"
+    "sharp": "^0.34.0",
+    "three": "^0.180.0",
+    "three-mesh-bvh": "^0.9.1"
   }
 }
