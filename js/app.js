@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=20";
-import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=20";
-import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=20";
-import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=20";
+import { SHOP, ROOMS, GROUPS, START, TILES, FINISH, LAYOUT } from "./catalog.js?v=21";
+import { lang, t, L, setLang, applyStatic } from "./i18n.js?v=21";
+import { buildSheet, swatch, loadImage, cropToTile } from "./tilesheet.js?v=21";
+import { LUT_N, G, roomGeometry, shadingMask } from "./analyze.js?v=21";
 
 const $ = (id) => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -396,7 +396,7 @@ async function onRoomFile(file) {
   showProgress(t("analysing"), 0);
   try {
     const img = await fileImage(file);
-    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=20"), import("./lines.js?v=20")]);
+    const [{ analyseUpload }, { exifHfov }] = await Promise.all([import("./segment.js?v=21"), import("./lines.js?v=21")]);
     const hfov = exifHfov(await file.arrayBuffer(), img.naturalWidth / img.naturalHeight);
     const res = await analyseUpload(img, (stage, f) => {
       if (stage === "download") showProgress(t("downloading"), f * 0.7);
@@ -998,6 +998,7 @@ function toast(msg, ms = 2400) {
 }
 function showHint() {
   const h = $("hint");
+  if ($("landing") && !$("landing").hidden) return; // not over the welcome screen
   h.textContent = t(U.uMode.value === 0 ? "hint" : "hintPhoto");
   h.classList.remove("off");
   clearTimeout(showHint.timer);

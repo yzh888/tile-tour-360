@@ -109,6 +109,8 @@ Code: [MIT](LICENSE). Panoramas, models and textures: CC0 (see the credits). The
 
 **▶ [点这里直接打开 → yzh888.github.io/tile-tour-360](https://yzh888.github.io/tile-tour-360/)**（不用安装、不用注册）
 
+📖 **大白话使用说明（带截图，一步一步）：** [网页版](https://yzh888.github.io/tile-tour-360/guide.html) · [PDF 下载](docs/guide.pdf)
+
 ### 能做什么
 
 - **6 个 3D 样板间：** 客厅、主卧、L 形厨房、卫生间、带独立浴缸的主卫、带岛台的开放式厨房。房间是真的 3D 模型，砖缝对得齐，墙角也严丝合缝。
